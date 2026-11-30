@@ -59,16 +59,17 @@ The installer reads these environment variables:
 
 | Variable | Meaning |
 | --- | --- |
-| `TELLUS_AUDIO_ENGINE_TOKEN` | The audio engine token. Required. |
+| `TELLUS_AUDIO_ENGINE_TOKEN` | The audio engine token. Required, except with `--from`. |
 | `TELLUS_AUDIO_DOWNLOAD_BASE_URL` | The HTTPS download service. Default: `https://public.speech.tellus.ai.kr`. |
+| `TELLUS_AUDIO_ENGINE_PLATFORM` | `ios` or `android`, the same as `--platform`. `--platform` wins when both are set. |
 
 Options:
 
 | Option | Meaning |
 | --- | --- |
 | `--platform ios` or `--platform android` | Install one platform only. Without it, both are installed. |
-| `--from <dir>` | Install from engine archives in a local folder instead of downloading them. |
-| `--env-file <path>` | Read the variables above from a dotenv file, for example `--env-file .env`. |
+| `--from <dir>` | Install from a local folder instead of downloading. The folder holds the archive and the `.sha256` file of each platform, with the file names in `release-assets.json`. The installer checks the sha256 as for a download. It needs no token and does not read `--env-file`. |
+| `--env-file <path>` | Read the variables above from a dotenv file, for example `--env-file .env`. Only `TELLUS_AUDIO_*` entries are read, and a variable that is already set in the environment wins over the file. |
 
 To check the installed engine:
 
