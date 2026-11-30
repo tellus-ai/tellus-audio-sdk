@@ -1,0 +1,12 @@
+# Changelog
+
+## 0.3.16 (unreleased)
+
+- The plugin is installable as a git dependency on this repository (`path: platforms/flutter`). Building the SDK and Node.js are no longer needed.
+- Dart engine installer: `dart run tellus_audio_sdk:install [--platform ios|android] [--from <dir>] [--env-file <path>]`, and `dart run tellus_audio_sdk:check`. The engine goes into the plugin's `ios/vendor/ios` and `android/vendor/android`.
+- The iOS C++ sources are committed under `ios/Classes/native`. `scripts/assemble-platforms.js` generates them from `platforms/mobile`.
+- iOS (CocoaPods) and Android (Gradle) builds fail early when the engine is not installed.
+
+## 0.3.15
+
+- First Flutter plugin release, used as a path dependency from a built SDK checkout.
