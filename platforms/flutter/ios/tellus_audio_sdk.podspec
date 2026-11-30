@@ -1,3 +1,15 @@
+require 'json'
+
+# Fail at `pod install`, before the build, when the engine kit is missing. `dart run tellus_audio_sdk:install` puts it
+# in vendor/ios; the files it must hold are pinned in release-assets.json.
+engine_dir = File.join(__dir__, 'vendor', 'ios')
+engine_files = JSON.parse(File.read(File.join(__dir__, '..', 'release-assets.json')))['assets']['ios']['requiredFiles']
+missing_engine_files = engine_files.reject { |file| File.file?(File.join(engine_dir, file)) }
+unless missing_engine_files.empty?
+  missing = File.directory?(engine_dir) ? "Missing in #{engine_dir}: #{missing_engine_files.join(', ')}" : "Missing: #{engine_dir}"
+  raise "Tellus audio engine is not installed. Run `dart run tellus_audio_sdk:install` in your app. #{missing}"
+end
+
 Pod::Spec.new do |s|
   s.name = 'tellus_audio_sdk'
   s.version = File.read(File.join(__dir__, '..', 'pubspec.yaml'))[/^version:\s*(\S+)/, 1]
@@ -9,8 +21,9 @@ Pod::Spec.new do |s|
   # The engine kit is built for iOS 15.1.
   s.platform = :ios, '15.1'
   s.dependency 'Flutter'
-  # Classes/native is a copy made by `npm run build` (scripts/assemble-platforms.js): the native/ folder of this
-  # plugin plus the capture session and iOS audio device of platforms/mobile. CocoaPods reads no file outside this folder.
+  # Classes/native is a committed copy made by `npm run build` (scripts/assemble-platforms.js): the native/ folder of
+  # this plugin plus the capture session and iOS audio device of platforms/mobile. CocoaPods reads no file outside this
+  # folder, and a git dependency is used without a build.
   s.source_files = 'Classes/**/*.{h,hpp,cpp,mm}'
   # The other headers are C++ and must stay out of the framework's umbrella header.
   s.public_header_files = 'Classes/TellusAudioSdkPlugin.h'

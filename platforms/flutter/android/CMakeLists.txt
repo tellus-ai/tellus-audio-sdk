@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 get_filename_component(ENGINE_DIR "${CMAKE_SOURCE_DIR}/vendor/android" ABSOLUTE)
 set(ENGINE_LIBRARY "${ENGINE_DIR}/jniLibs/${ANDROID_ABI}/libtellus_audio_engine.so")
 if(NOT EXISTS "${ENGINE_LIBRARY}")
-  message(FATAL_ERROR "[tellus-audio-sdk] Missing engine for ${ANDROID_ABI}: ${ENGINE_LIBRARY}. The engine supports arm64-v8a and x86_64. Run install:binary with TELLUS_AUDIO_ENGINE_PLATFORM=android.")
+  message(FATAL_ERROR "Tellus audio engine is not installed for ${ANDROID_ABI}: ${ENGINE_LIBRARY}. The engine supports arm64-v8a and x86_64. Run `dart run tellus_audio_sdk:install` in your app.")
 endif()
 # The capture session and the Android audio device are the React Native package's sources, compiled unchanged.
 add_library(tellus_audio_sdk_flutter SHARED

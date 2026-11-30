@@ -1,36 +1,103 @@
-# Tellus Audio SDK — Flutter
+# Tellus Audio SDK for Flutter
 
-Flutter 앱(iOS·Android)에서 사용하는 플러그인 패키지 `tellus_audio_sdk`입니다. 마이크 입력·소음 제거·인코딩은 Tellus 네이티브 엔진이 수행하고, 앱은 인코딩된 20 ms 청크를 받아 `/v1/audio` WebSocket으로 보냅니다. Dart API는 `lib`에, 엔진 연결 코드는 `native`·`ios`·`android`에 있으며 일부 C++ 소스는 React Native 패키지(`platforms/mobile`)와 함께 씁니다.
+`tellus_audio_sdk` is the Flutter plugin for iOS and Android apps. The Tellus native engine captures the microphone, removes noise and encodes the audio. The app receives encoded 20 ms chunks and sends them to the Tellus `/v1/audio` WebSocket. The Dart API is in `lib`, and the code that connects the engine is in `native`, `ios` and `android`. Some of the C++ sources are shared with the React Native package (`platforms/mobile`).
 
-## 설치
+The plugin is not published on pub.dev (`publish_to: none`). Apps use it as a git dependency on this repository.
 
-pub.dev에 배포하지 않습니다. SDK 저장소를 checkout해 빌드한 뒤 `platforms/flutter`를 path 의존성으로 지정합니다.
+For a complete app, see the [Flutter realtime translation example](https://github.com/tellus-ai/Tellus-realtime-translate-example/tree/main/flutter).
 
-```sh
-npm ci --ignore-scripts
-npm run build
-```
+## Requirements
+
+- Flutter 3.24 or later, Dart 3.5 or later, and Git.
+- iOS: deployment target 15.1 or later, Xcode and CocoaPods. `flutter create` starts new apps at 15.0, so raise `IPHONEOS_DEPLOYMENT_TARGET` of the Runner target, and `platform :ios` in `ios/Podfile` if it is set. The simulator runs arm64 only, so use an Apple Silicon Mac.
+- Android: `minSdk` 24 or later. The engine has the ABIs `arm64-v8a` and `x86_64` only. The plugin builds its native code with NDK 27.1.12297006.
+- An audio engine token. See [Get an engine token](#2-get-an-engine-token).
+
+Node.js is not needed, and you do not build the SDK.
+
+## Install
+
+### 1. Add the plugin
+
+Add the plugin to the app's `pubspec.yaml`. Set `ref` to a release tag.
 
 ```yaml
 dependencies:
   tellus_audio_sdk:
-    path: <SDK checkout>/platforms/flutter
+    git:
+      url: https://github.com/tellus-ai/tellus-audio-sdk
+      ref: v0.3.15
+      path: platforms/flutter
 ```
 
-빌드는 설치 도구(`dist/installer`), `release-assets.json`, iOS Pod이 컴파일하는 소스(`ios/Classes/native`)를 만듭니다. 빌드하지 않은 checkout은 의존성으로 쓸 수 없습니다.
-
-엔진은 `platforms/flutter`에서 설치합니다. 설치 토큰 `TELLUS_AUDIO_ENGINE_TOKEN`과 HTTPS 다운로드 서비스 `TELLUS_AUDIO_DOWNLOAD_BASE_URL`을 설정하고 다음을 실행합니다.
+Then fetch it:
 
 ```sh
-node dist/installer/install-binary-cli.js
-node dist/installer/check-binary-cli.js
+flutter pub get
 ```
 
-iOS 엔진은 `ios/vendor/ios`에, Android 엔진은 `android/vendor/android`에 설치됩니다. CocoaPods와 Gradle이 플러그인의 `ios`·`android` 폴더만 읽기 때문에 React Native 패키지의 `vendor/<대상>`과 위치가 다릅니다. 대상 하나만 필요하면 두 명령에 `--platform ios` 또는 `--platform android`를 붙입니다. npm이 이 패키지를 설치하지 않으므로 postinstall은 없습니다. 앱의 setup 스크립트에서 위 명령을 실행하고, 설치가 끝난 뒤 앱의 네이티브 빌드를 실행하세요.
+### 2. Get an engine token
 
-## 사용
+The installer downloads the engine with an audio engine token:
 
-캡처는 암호화 `.temc` 모델을 사용합니다. `attachEngineAuthorization`이 `/v1/audio` WebSocket으로 서버 실행 승인과 모델 키를 받아 적용한 뒤 캡처를 시작합니다. `socket`은 앱의 WebSocket을 `EngineAuthorizationSocket`으로 감싼 객체이고, 소켓과 오디오 전송은 앱이 맡습니다.
+1. Sign in to the [Tellus API Console](https://public.api.tellus.ai.kr/console/company/login).
+2. Open "Getting started", then the "Run example apps" tab.
+3. In step 02, "Configure URLs and API_KEY", click "Issue audio engine token".
+
+The token is a JWT that is valid for 30 days and is issued for the whole company. It is only used to install the engine. Keep it out of source control and out of the app.
+
+### 3. Install the engine
+
+Run the installer in the app's folder:
+
+```sh
+export TELLUS_AUDIO_ENGINE_TOKEN=<token>
+dart run tellus_audio_sdk:install
+```
+
+The installer reads these environment variables:
+
+| Variable | Meaning |
+| --- | --- |
+| `TELLUS_AUDIO_ENGINE_TOKEN` | The audio engine token. Required, except with `--from`. |
+| `TELLUS_AUDIO_DOWNLOAD_BASE_URL` | The HTTPS download service. Default: `https://public.speech.tellus.ai.kr`. |
+| `TELLUS_AUDIO_ENGINE_PLATFORM` | `ios` or `android`, the same as `--platform`. `--platform` wins when both are set. |
+
+Options:
+
+| Option | Meaning |
+| --- | --- |
+| `--platform ios` or `--platform android` | Install one platform only. Without it, both are installed. |
+| `--from <dir>` | Install from a local folder instead of downloading. The folder holds the archive and the `.sha256` file of each platform, with the file names in `release-assets.json`. The installer checks the sha256 as for a download. It needs no token and does not read `--env-file`. |
+| `--env-file <path>` | Read the variables above from a dotenv file, for example `--env-file .env`. Only `TELLUS_AUDIO_*` entries are read, and a variable that is already set in the environment wins over the file. |
+
+To check the installed engine:
+
+```sh
+dart run tellus_audio_sdk:check
+```
+
+The installer puts the engine version that this plugin version pins into the plugin itself: the iOS engine into `ios/vendor/ios` and the Android engine into `android/vendor/android`. These folders are in the plugin's git checkout in the pub cache, because CocoaPods and Gradle read only the plugin's `ios` and `android` folders. Nothing is written to your app.
+
+Run `dart run tellus_audio_sdk:install` again when the pub cache has a new checkout of the plugin:
+
+- after `flutter pub cache repair`, or after the pub cache was cleared,
+- after you change `ref`,
+- on a new machine or CI runner.
+
+In CI, run `flutter pub get` and then `dart run tellus_audio_sdk:install`, with the token from a secret.
+
+### 4. Build
+
+Build and run the app as usual, for example with `flutter run` or `flutter build ios`. When the engine is not installed, CocoaPods (iOS) and Gradle (Android) fail early with this message:
+
+```text
+Tellus audio engine is not installed. Run `dart run tellus_audio_sdk:install` in your app.
+```
+
+## Usage
+
+Capture uses encrypted `.temc` models. `attachEngineAuthorization` gets the server's run approval and the model keys over the `/v1/audio` WebSocket, and applies them before capture starts. `socket` is the app's WebSocket wrapped as an `EngineAuthorizationSocket`. The app owns the socket and sends the audio.
 
 ```dart
 import 'dart:typed_data';
@@ -43,7 +110,7 @@ Future<void> startCapture(
   Future<String> Function() getAccessToken,
   void Function(Uint8List payload) sendAudio,
 ) async {
-  // 기본값은 16 kHz Opus, close_talk 소음 제거, VAD 켜짐입니다.
+  // The defaults are 16 kHz Opus, close_talk denoise and VAD on.
   final engine = await AudioEngine.init(const AudioCaptureConfig());
   final capture = engine.createCapture();
   final authorization = attachEngineAuthorization(
@@ -51,12 +118,12 @@ Future<void> startCapture(
     capture,
     conversationId: conversationId,
     getAccessToken: getAccessToken,
-    onError: (error) => print('승인 상실: ${error.code}'),
+    onError: (error) => print('Authorization lost: ${error.code}'),
   );
-  await authorization.ready; // 첫 승인과 모델 키 적용이 끝난 뒤 시작합니다.
+  await authorization.ready; // Start after the first approval and the model keys are applied.
   await capture.start((error, chunk) {
     if (error != null) {
-      print('캡처 종료: ${error.code} ${error.engineMessage ?? ''}');
+      print('Capture ended: ${error.code} ${error.engineMessage ?? ''}');
       return;
     }
     if (chunk != null) sendAudio(chunk.data);
@@ -64,25 +131,142 @@ Future<void> startCapture(
 }
 ```
 
-`start()`는 필요하면 마이크 권한을 요청합니다. 끝낼 때는 `await capture.stop()`, `authorization.dispose()`, `await capture.dispose()` 순서로 호출합니다. 실행 중 소음 제거는 `capture.setDenoiseEnabled()`로 켜고 끕니다.
+`start()` asks for the microphone permission when needed. To finish, call `await capture.stop()`, then `authorization.dispose()`, then `await capture.dispose()`.
 
-## 앱 요구 사항
+### The socket wrapper
 
-- iOS: 배포 대상 15.1 이상, `Info.plist`의 `NSMicrophoneUsageDescription`. 시뮬레이터는 arm64만 지원합니다.
-- Android: `minSdk` 24 이상, ABI `arm64-v8a`·`x86_64`, `RECORD_AUDIO` 권한.
+`attachEngineAuthorization` uses the `/v1/audio` socket through `EngineAuthorizationSocket`:
+
+- `isOpen`: whether a text frame can be sent now.
+- `messages`: the text frames from the server. The plugin listens to it once, so give it a stream that the app's own listener does not consume, for example a broadcast stream.
+- `done`: completes when the socket has closed, for any reason.
+- `send(text)`: sends a text frame.
+
+A sketch with `dart:io`:
+
+```dart
+import 'dart:io';
+
+import 'package:tellus_audio_sdk/tellus_audio_sdk.dart';
+
+class AudioSocket implements EngineAuthorizationSocket {
+  AudioSocket(this._socket, Stream<dynamic> frames) : messages = frames.where((frame) => frame is String).cast<String>();
+
+  final WebSocket _socket;
+
+  @override
+  final Stream<String> messages;
+
+  @override
+  bool get isOpen => _socket.readyState == WebSocket.open;
+
+  @override
+  Future<void> get done => _socket.done;
+
+  @override
+  void send(String text) => _socket.add(text);
+}
+
+// final webSocket = await WebSocket.connect(audioUrl, headers: {'Authorization': 'Bearer $accessToken'});
+// final frames = webSocket.asBroadcastStream();
+// frames.listen(handleServerMessage); // The app's own listener.
+// final socket = AudioSocket(webSocket, frames);
+```
+
+### Chunks
+
+Each chunk is 20 ms of mono audio. `AudioChunk.data` is one Opus packet by default (Opus at 16 kHz). Set `AudioCaptureConfig.codec` to `pcm_s16le` or `pcm_f32le` for PCM, and `sampleRate` to another rate: Opus accepts 8000, 12000, 16000, 24000 and 48000. `bitrateBps` sets the Opus bitrate; it is not allowed with PCM.
+
+A chunk also has `sample` (the position of its first sample on the engine's sample clock), `sampleCount`, `validSampleCount` (smaller than `sampleCount` only in the last, padded chunk), `timestamp` (capture time of the first sample, in ms), `rms`, and `sequence` (counted from 0 after each `start()`).
+
+### Denoise and VAD
+
+- `denoiseMode` is `close_talk` (the default) or `general`. `close_talk` silences sound that is not close to the microphone and adds about 330 ms of delay.
+- `denoiseEnabled` sets whether denoise starts on. `capture.setDenoiseEnabled()` turns it on and off while capture runs.
+- When the denoise model cannot be loaded, capture continues without denoise, and `getStatus()` reports `denoiseLoadFailed: true`.
+- With `vadEnabled` (the default), the engine runs Silero VAD, and `AudioChunk.gateEvent` is `speech_gate_opened` or `speech_gate_closed` in the chunk where the gate changed.
+
+### Pause, resume and stop
+
+- `pause()` stops chunk delivery, and `resume()` continues it.
+- `stop()` stops capture. The last chunks are delivered before the future completes. `start()` can start the same capture again while its authorization is valid.
+- `getStatus().state` is `stopped`, `running` or `paused`.
+- `dispose()` releases the native capture. The object cannot be used afterwards.
+
+### Authorization
+
+- `getAccessToken` is called for the first approval and again for every renewal.
+- A failure before the first approval rejects `authorization.ready`. When an approved capture later loses its authorization, `onError` is called.
+- `authorization.dispose()` stops renewal and drops the native permit, which stops capture. The socket stays open.
+- After the app opens a new `/v1/audio` socket, attach the authorization again and call `start()`.
+
+### Microphone interruptions
+
+The callback receives an error and the capture stops when the OS takes the microphone away. On iOS:
+
+| Code | Cause |
+| --- | --- |
+| `audio_interrupted` | An audio session interruption began, for example a phone call. |
+| `audio_route_changed` | An input or output device was connected or removed. |
+| `audio_configuration_changed` | iOS changed the audio hardware configuration, for example the sample rate, and the OS audio engine stopped. |
+| `audio_services_reset` | The iOS media services were reset. |
+| `audio_backgrounded` | The app went to the background without `audio` in `UIBackgroundModes`. |
+
+The approval stays valid, so the app can restart the microphone on the same capture: call `start()` when `getStatus().state` is `stopped`, and `resume()` otherwise. The example app does this once after `audio_configuration_changed`, and ends the session when the configuration changes again within a minute or the restart fails. It ends the session at once on any other capture error.
+
+On Android, capture stops with `audio_focus_lost`, `capture_route_changed`, `audio_device_unavailable`, `audio_device_route_mismatch` or `microphone_service_stopped`.
+
+### Errors
+
+Every failure is a `TellusAudioException` with a comparable `code` and, when the engine gave one, an `engineMessage`. `getStatus().lastErrorMessage` holds the engine's explanation of its last failed call.
+
+| Code | When |
+| --- | --- |
+| `invalid_processing_config`, `opus_sample_rate_unsupported`, `invalid_denoise_mode` | `AudioEngine.init()` rejected the config. |
+| `capture_create_failed` | Native code could not create the capture. |
+| `capture_disposed`, `capture_cancelled` | A call on a disposed capture, or a call that a newer lifecycle call cancelled. |
+| `microphone_permission_required` | The user denied the microphone permission. |
+| `microphone_requires_foreground` (iOS), `capture_start_requires_foreground_activity` (Android) | `start()` was called while the app was not in the foreground. |
+| `engine_authorization_invalid_options` | `conversationId` is empty or `requestTimeout` is not positive. |
+| `engine_authentication_required` | The socket is not open, or `getAccessToken` returned an empty token. |
+| `engine_authorization_timeout` | The server did not answer within `requestTimeout` (10 s by default). |
+| `engine_access_denied` | The server denied the capture. The server may send a more specific code. |
+| `engine_authorization_expired` | The permit expired. |
+| `engine_authorization_connection_closed`, `engine_authorization_connection_failed` | The socket closed or failed. |
+| `engine_authorization_server_error` | The server sent `system.error`. |
+| `engine_authorization_disposed` | `authorization.dispose()` was called. |
+| `engine_authorization_response_invalid`, `engine_authorization_response_mismatch`, `engine_model_key_request_invalid`, `engine_model_key_response_invalid` | The server's answer did not match the request. |
+| `model_key_invalid`, `model_key_binding_invalid`, `duplicate_encrypted_model`, `encrypted_model_binding_invalid` | The model keys or the installed models do not match. |
+
+## App permissions
+
+- iOS: add `NSMicrophoneUsageDescription` to `Info.plist`. To keep capturing in the background, add `audio` to `UIBackgroundModes`.
+- Android: the plugin's manifest declares `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE` and a microphone foreground service, and Gradle merges them into the app. Capture runs in that foreground service, so start it while an activity is in the foreground. `start()` asks for `RECORD_AUDIO` at runtime.
 
 ## ONNX Runtime
 
-ONNX Runtime은 설치한 엔진 kit에 들어 있습니다(iOS `onnxruntime.xcframework`, Android `jniLibs/<ABI>/libonnxruntime.so`). 앱은 ONNX Runtime을 따로 추가하면 안 됩니다. `onnxruntime-c` Pod, `onnxruntime-android` AAR 또는 ONNX Runtime을 싣는 다른 플러그인을 함께 쓰면 ORT가 두 벌이 되어 충돌합니다.
+ONNX Runtime is part of the installed engine (`onnxruntime.xcframework` on iOS, `jniLibs/<ABI>/libonnxruntime.so` on Android). Do not add ONNX Runtime to the app. With the `onnxruntime-c` pod, the `onnxruntime-android` AAR, or another plugin that ships ONNX Runtime, the app has two copies of ONNX Runtime and they conflict.
 
-## 첫 버전에 없는 기능
+## Not in this version
 
-React Native 패키지(`@tellus-ai/audio-sdk-mobile`)에 있고 이 첫 버전에는 없는 기능입니다.
+These features of the React Native package (`@tellus-ai/audio-sdk-mobile`) are not in the Flutter plugin yet:
 
-- 디지털 게인과 자동 보정(`micGainDb`·`setMicGainDb()`·`autoGainControl`)
-- close_talk 튜닝 setter(`setCloseTalkThresholdDb()`·`setDenoiseAttenuationLimitDb()` 등)
-- 입력 hold(`holdInput()`·`releaseInput()`)
-- 재생과 AEC 참조 입력(`playback()`·`playbackEncoded()`)
-- 장치 선택(`listAudioDevices()`·`micDeviceId`·`playbackDeviceId`·`iosOutputRoute`)
-- 녹음 알림(`setRecordingNotification()`)
-- 발화 감지(`SpeechDetector`)
+- Digital gain and automatic gain (`micGainDb`, `setMicGainDb()`, `autoGainControl`)
+- close_talk tuning setters (`setCloseTalkThresholdDb()`, `setDenoiseAttenuationLimitDb()` and others)
+- Input hold (`holdInput()`, `releaseInput()`)
+- Playback and the AEC reference input (`playback()`, `playbackEncoded()`)
+- Device selection (`listAudioDevices()`, `micDeviceId`, `playbackDeviceId`, `iosOutputRoute`)
+- Recording notification (`setRecordingNotification()`)
+- Speech detection (`SpeechDetector`)
+
+## Troubleshooting
+
+- **The installer fails with 401.** The token has expired, or it was issued for another environment than `TELLUS_AUDIO_DOWNLOAD_BASE_URL`. Issue a new token in the console.
+- **The installer fails with 404.** The engine version or platform is not published on the download service. Check `ref` and `--platform`.
+- **The installer fails with 503.** The download service is unavailable. Try again later.
+- **The build fails with "Tellus audio engine is not installed".** The plugin's checkout in the pub cache has no engine, for example after `flutter pub cache repair`, a new `ref` or on a new machine. Run `dart run tellus_audio_sdk:install` in the app's folder and build again.
+- **Flutter warns that the plugin does not support Swift Package Manager.** The plugin uses CocoaPods for now, and Flutter builds it with CocoaPods. You can ignore the warning.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

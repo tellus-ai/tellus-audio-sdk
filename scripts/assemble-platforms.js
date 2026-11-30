@@ -58,9 +58,19 @@ for (const extension of ['js', 'd.ts']) fs.rmSync(path.join(flutter, `dist/insta
 fs.writeFileSync(path.join(flutter, 'release-assets.json'), JSON.stringify({ ...release, assets: Object.fromEntries(['ios', 'android'].map(key => [key, release.assets[key]])) }, null, 2) + '\n');
 fs.copyFileSync(path.join(root, 'LICENSE'), path.join(flutter, 'LICENSE'));
 // CocoaPods cannot reference sources outside the pod folder, so the iOS pod gets a copy. Android uses relative paths.
+// The copy is committed, because a git dependency is used without a build: scripts/check-flutter-generated.js
+// fails when it differs from this assembly.
 const podSources = path.join(flutter, 'ios', 'Classes', 'native');
 fs.rmSync(podSources, { recursive: true, force: true });
 fs.cpSync(path.join(flutter, 'native'), podSources, { recursive: true });
 // COPYFILE_EXCL: a shared source must not silently replace a Flutter source of the same name.
 for (const source of flutterSharedSources) fs.copyFileSync(source, path.join(podSources, path.basename(source)), fs.constants.COPYFILE_EXCL);
+fs.writeFileSync(path.join(podSources, 'README.md'), [
+  '# Generated folder',
+  '',
+  'Do not edit these files. `npm run build` (scripts/assemble-platforms.js) copies them from `platforms/flutter/native`',
+  'and `platforms/mobile`, because CocoaPods reads no file outside the pod folder. Edit the originals, run',
+  '`npm run build` and commit this folder: `npm run check:package` fails when it differs from a fresh assembly.',
+  '',
+].join('\n'), { flag: 'wx' });
 console.log('Built desktop, web, mobile and Flutter SDK packages from SDK sources.');

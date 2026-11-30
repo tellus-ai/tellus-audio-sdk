@@ -24,9 +24,16 @@ plugins {
     id("com.android.library")
 }
 
+// Fail while Gradle configures the app, before the build, when the engine kit is missing.
+// `dart run tellus_audio_sdk:install` puts it in vendor/android; the files it must hold are pinned in release-assets.json.
 val engineDir = file("vendor/android")
-if (!File(engineDir, "include/tellus_audio_engine.h").exists()) {
-    throw GradleException("[tellus-audio-sdk] Missing Android engine in $engineDir. Run install:binary with TELLUS_AUDIO_ENGINE_PLATFORM=android.")
+@Suppress("UNCHECKED_CAST")
+val engineFiles = ((groovy.json.JsonSlurper().parse(file("../release-assets.json")) as Map<String, Any?>)["assets"]
+    as Map<String, Map<String, Any?>>).getValue("android")["requiredFiles"] as List<String>
+val missingEngineFiles = engineFiles.filterNot { File(engineDir, it).isFile }
+if (missingEngineFiles.isNotEmpty()) {
+    val missing = if (engineDir.isDirectory) "Missing in $engineDir: ${missingEngineFiles.joinToString(", ")}" else "Missing: $engineDir"
+    throw GradleException("Tellus audio engine is not installed. Run `dart run tellus_audio_sdk:install` in your app. $missing")
 }
 
 // The Kotlin sources of the React Native package. They are compiled unchanged, except the two files

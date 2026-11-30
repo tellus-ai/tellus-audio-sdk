@@ -17,7 +17,8 @@ const flutterSources = ['tellus_flutter_capture.h', 'tellus_flutter_capture.cpp'
 function sdkFixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tellus-flutter-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const inputs = ['src', 'licenses', 'LICENSE', 'package.json', 'release-assets.json', 'scripts/assemble-platforms.js', 'tsconfig.json',
+  const inputs = ['src', 'licenses', 'LICENSE', 'package.json', 'release-assets.json', 'scripts/assemble-platforms.js',
+    'scripts/check-flutter-generated.js', 'tsconfig.json',
     ...['desktop', 'web', 'mobile'].map(platform => `tsconfig.runtime.${platform}.json`),
     ...['desktop', 'web', 'mobile', 'flutter'].map(platform => `platforms/${platform}/package.json`),
     'platforms/flutter/pubspec.yaml', 'platforms/mobile/cpp', 'platforms/mobile/ios'];
@@ -69,8 +70,10 @@ test('build assembles the Flutter package with the installer, the iOS and Androi
     { ...release, assets: { ios: release.assets.ios, android: release.assets.android } });
   assert.deepEqual(fs.readFileSync(path.join(flutter, 'LICENSE')), fs.readFileSync(path.join(root, 'LICENSE')));
 
-  // CocoaPods cannot reference sources outside the pod folder, so the pod must hold exactly the sources it compiles.
-  assert.deepEqual(listFiles(pod).sort(), [...flutterSources, ...sharedSources.map(file => path.basename(file))].sort());
+  // CocoaPods cannot reference sources outside the pod folder, so the pod must hold exactly the sources it compiles,
+  // and a note that the folder is generated.
+  assert.deepEqual(listFiles(pod).sort(), [...flutterSources, ...sharedSources.map(file => path.basename(file)), 'README.md'].sort());
+  assert.match(fs.readFileSync(path.join(pod, 'README.md'), 'utf8'), /Do not edit these files/);
   for (const file of flutterSources) assert.equal(fs.readFileSync(path.join(pod, file), 'utf8'), `Flutter source ${file}`);
   for (const file of sharedSources) {
     assert.deepEqual(fs.readFileSync(path.join(pod, path.basename(file))), fs.readFileSync(path.join(root, 'platforms/mobile', file)));
@@ -125,3 +128,35 @@ for (const source of ['platforms/mobile/cpp/InputHold.cpp', 'platforms/mobile/io
     assert.ok(result.stderr.includes(`Flutter native source is missing: ${source}`), result.stderr);
   });
 }
+
+// A git dependency is used without a build, so the pod sources are committed and must equal a fresh assembly.
+test('the generated Flutter check fails until a fresh assembly is committed', t => {
+  const { root, assemble } = sdkFixture(t);
+  const git = (...args) => spawnSync('git', ['-c', 'user.name=Tellus', '-c', 'user.email=test@example.test', ...args], { cwd: root, encoding: 'utf8' });
+  const check = () => spawnSync(process.execPath, [path.join(root, 'scripts/check-flutter-generated.js')], { cwd: root, encoding: 'utf8' });
+  fs.writeFileSync(path.join(root, '.gitignore'), 'node_modules\n');
+  assert.equal(assemble().status, 0);
+  assert.equal(git('init', '-q').status, 0);
+  assert.equal(git('add', '-A').status, 0);
+  assert.equal(git('commit', '-qm', 'fixture').status, 0);
+  const clean = check();
+  assert.equal(clean.status, 0, clean.stderr);
+
+  fs.appendFileSync(path.join(root, 'platforms/mobile/cpp/InputHold.cpp'), '\n// changed\n');
+  fs.writeFileSync(path.join(root, 'platforms/flutter/native/added.cpp'), 'new Flutter source');
+  const release = JSON.parse(fs.readFileSync(path.join(root, 'release-assets.json')));
+  release.assets.android.requiredFiles.push('licenses/added.txt');
+  fs.writeFileSync(path.join(root, 'release-assets.json'), JSON.stringify(release, null, 2));
+  fs.appendFileSync(path.join(root, 'LICENSE'), '\nchanged\n');
+  assert.equal(assemble().status, 0);
+  const stale = check();
+  assert.notEqual(stale.status, 0);
+  assert.match(stale.stderr, /platforms\/flutter\/release-assets\.json/);
+  assert.match(stale.stderr, /platforms\/flutter\/LICENSE/);
+  assert.match(stale.stderr, /platforms\/flutter\/ios\/Classes\/native\/InputHold\.cpp/);
+  assert.match(stale.stderr, /platforms\/flutter\/ios\/Classes\/native\/added\.cpp/);
+
+  assert.equal(git('add', '-A').status, 0);
+  const committed = check();
+  assert.equal(committed.status, 0, committed.stderr);
+});
