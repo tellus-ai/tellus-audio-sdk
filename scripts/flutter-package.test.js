@@ -147,10 +147,12 @@ test('the generated Flutter check fails until a fresh assembly is committed', t 
   const release = JSON.parse(fs.readFileSync(path.join(root, 'release-assets.json')));
   release.assets.android.requiredFiles.push('licenses/added.txt');
   fs.writeFileSync(path.join(root, 'release-assets.json'), JSON.stringify(release, null, 2));
+  fs.appendFileSync(path.join(root, 'LICENSE'), '\nchanged\n');
   assert.equal(assemble().status, 0);
   const stale = check();
   assert.notEqual(stale.status, 0);
   assert.match(stale.stderr, /platforms\/flutter\/release-assets\.json/);
+  assert.match(stale.stderr, /platforms\/flutter\/LICENSE/);
   assert.match(stale.stderr, /platforms\/flutter\/ios\/Classes\/native\/InputHold\.cpp/);
   assert.match(stale.stderr, /platforms\/flutter\/ios\/Classes\/native\/added\.cpp/);
 

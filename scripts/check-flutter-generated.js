@@ -4,7 +4,7 @@ const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
-const generated = ['platforms/flutter/ios/Classes/native', 'platforms/flutter/release-assets.json'];
+const generated = ['platforms/flutter/ios/Classes/native', 'platforms/flutter/release-assets.json', 'platforms/flutter/LICENSE'];
 const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
 // Changed or deleted tracked files, then new files, ignored ones included.
 const stale = [...git('diff', '--name-only', '--', ...generated), ...git('ls-files', '--others', '--', ...generated)];

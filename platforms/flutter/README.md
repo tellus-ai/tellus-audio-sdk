@@ -9,7 +9,7 @@ For a complete app, see the [Flutter realtime translation example](https://githu
 ## Requirements
 
 - Flutter 3.24 or later, Dart 3.5 or later, and Git.
-- iOS: deployment target 15.1 or later, Xcode and CocoaPods. The simulator runs arm64 only, so use an Apple Silicon Mac.
+- iOS: deployment target 15.1 or later, Xcode and CocoaPods. `flutter create` starts new apps at 15.0, so raise `IPHONEOS_DEPLOYMENT_TARGET` of the Runner target, and `platform :ios` in `ios/Podfile` if it is set. The simulator runs arm64 only, so use an Apple Silicon Mac.
 - Android: `minSdk` 24 or later. The engine has the ABIs `arm64-v8a` and `x86_64` only. The plugin builds its native code with NDK 27.1.12297006.
 - An audio engine token. See [Get an engine token](#2-get-an-engine-token).
 
