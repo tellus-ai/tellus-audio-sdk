@@ -1,3 +1,15 @@
+require 'json'
+
+# Fail at `pod install`, before the build, when the engine kit is missing. `dart run tellus_audio_sdk:install` puts it
+# in vendor/ios; the files it must hold are pinned in release-assets.json.
+engine_dir = File.join(__dir__, 'vendor', 'ios')
+engine_files = JSON.parse(File.read(File.join(__dir__, '..', 'release-assets.json')))['assets']['ios']['requiredFiles']
+missing_engine_files = engine_files.reject { |file| File.file?(File.join(engine_dir, file)) }
+unless missing_engine_files.empty?
+  raise 'Tellus audio engine is not installed. Run `dart run tellus_audio_sdk:install` in your app. ' \
+        "Missing in #{engine_dir}: #{missing_engine_files.join(', ')}"
+end
+
 Pod::Spec.new do |s|
   s.name = 'tellus_audio_sdk'
   s.version = File.read(File.join(__dir__, '..', 'pubspec.yaml'))[/^version:\s*(\S+)/, 1]
