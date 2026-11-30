@@ -35,7 +35,7 @@ Desktop은 OS·CPU에 맞는 엔진을 선택합니다. Web은 웹 엔진만 설
 
 SDK 저장소의 실행 래퍼와 설치 코드를 빌드하고 세 플랫폼 패키지와 Flutter 플러그인을 조립합니다.
 
-Flutter: `npm run build` also regenerates the iOS sources in `platforms/flutter/ios/Classes/native` from `platforms/mobile`. Commit them, because apps use the plugin as a git dependency without a build.
+Flutter: `npm run build` also regenerates the iOS sources in `platforms/flutter/ios/Classes/native` from `platforms/mobile`, and `platforms/flutter/release-assets.json` and `platforms/flutter/LICENSE` from the root files. Commit them, because apps use the plugin as a git dependency without a build. `npm run check:package` fails when they are out of date.
 
 Desktop의 신규 native API는 장치 선택을 지원하는 엔진이 필요하며, 구형 엔진에서는 명시 장치 선택을 `unsupported`로 거부합니다. 고객에게 제공하기 전에 고정된 버전의 엔진 archive와 checksum이 발행되어 있는지 확인해야 합니다. 소스 빌드·패키지 검증 통과만으로 새 장치 기능의 배포 완료를 의미하지 않습니다.
 
