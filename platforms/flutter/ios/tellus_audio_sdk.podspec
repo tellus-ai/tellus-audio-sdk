@@ -6,8 +6,8 @@ engine_dir = File.join(__dir__, 'vendor', 'ios')
 engine_files = JSON.parse(File.read(File.join(__dir__, '..', 'release-assets.json')))['assets']['ios']['requiredFiles']
 missing_engine_files = engine_files.reject { |file| File.file?(File.join(engine_dir, file)) }
 unless missing_engine_files.empty?
-  raise 'Tellus audio engine is not installed. Run `dart run tellus_audio_sdk:install` in your app. ' \
-        "Missing in #{engine_dir}: #{missing_engine_files.join(', ')}"
+  missing = File.directory?(engine_dir) ? "Missing in #{engine_dir}: #{missing_engine_files.join(', ')}" : "Missing: #{engine_dir}"
+  raise "Tellus audio engine is not installed. Run `dart run tellus_audio_sdk:install` in your app. #{missing}"
 end
 
 Pod::Spec.new do |s|

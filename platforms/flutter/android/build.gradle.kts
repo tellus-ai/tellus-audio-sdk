@@ -32,10 +32,8 @@ val engineFiles = ((groovy.json.JsonSlurper().parse(file("../release-assets.json
     as Map<String, Map<String, Any?>>).getValue("android")["requiredFiles"] as List<String>
 val missingEngineFiles = engineFiles.filterNot { File(engineDir, it).isFile }
 if (missingEngineFiles.isNotEmpty()) {
-    throw GradleException(
-        "Tellus audio engine is not installed. Run `dart run tellus_audio_sdk:install` in your app. " +
-            "Missing in $engineDir: ${missingEngineFiles.joinToString(", ")}",
-    )
+    val missing = if (engineDir.isDirectory) "Missing in $engineDir: ${missingEngineFiles.joinToString(", ")}" else "Missing: $engineDir"
+    throw GradleException("Tellus audio engine is not installed. Run `dart run tellus_audio_sdk:install` in your app. $missing")
 }
 
 // The Kotlin sources of the React Native package. They are compiled unchanged, except the two files
