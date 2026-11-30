@@ -26,6 +26,9 @@ platforms/*/dist/
 platforms/*/vendor/
 platforms/*/LICENSE
 platforms/*/release-assets.json
+# A Flutter git dependency is used without a build: its installer manifest and license are committed.
+!platforms/flutter/release-assets.json
+!platforms/flutter/LICENSE
 platforms/*/licenses/
 platforms/*/android/build/
 platforms/*/android/.cxx/
