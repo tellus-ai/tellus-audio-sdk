@@ -313,8 +313,9 @@ bool _alreadyInstalled(Directory targetDir, String expectedSha) {
 Future<void> _extractTarGz(String workDir, Directory extractDir) async {
   final entries = const LineSplitter().convert(await _tar(['-tzf', 'asset.tar.gz'], workDir));
   for (final entry in entries.where((entry) => entry.isNotEmpty)) {
-    if (_isAbsolute(entry) || entry.split(RegExp(r'[/\\]')).contains('..'))
+    if (_isAbsolute(entry) || entry.split(RegExp(r'[/\\]')).contains('..')) {
       _fail('Unsafe tar entry is included: $entry');
+    }
   }
   extractDir.createSync(recursive: true);
   await _tar(['-xzf', '../asset.tar.gz'], extractDir.path);
