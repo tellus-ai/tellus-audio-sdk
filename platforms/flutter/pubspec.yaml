@@ -12,6 +12,8 @@ dependencies:
   flutter:
     sdk: flutter
   ffi: ^2.1.0
+  # sha256 for the engine installer, bin/install.dart.
+  crypto: ^3.0.3
 
 dev_dependencies:
   flutter_test:
