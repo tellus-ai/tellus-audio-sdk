@@ -4,6 +4,7 @@ import type {
   CaptureEvent,
   CaptureResult,
   EncoderSupport,
+  RecordingAudioInput,
   RecordingOutput,
   SessionConfig,
   SessionSnapshot,
@@ -74,7 +75,14 @@ function isOutcome(value: unknown): value is Outcome {
 }
 
 // hello 줄에서 플랫폼 능력을 읽는다. 형식·프로토콜 버전·시계가 맞지 않으면 이유를 돌려준다.
-function readHello(text: string, checkClock: ConnectOptions['checkClock']): { capabilities: CaptureCapabilities; audioRecording: boolean; audioRecordingPauseKeepalive: boolean } | string {
+interface Hello {
+  capabilities: CaptureCapabilities;
+  audioRecording: boolean;
+  audioRecordingPauseKeepalive: boolean;
+  audioRecordingAttach: boolean;
+}
+
+function readHello(text: string, checkClock: ConnectOptions['checkClock']): Hello | string {
   let message: unknown;
   try {
     message = JSON.parse(text);
@@ -95,13 +103,21 @@ function readHello(text: string, checkClock: ConnectOptions['checkClock']): { ca
       : checkClock(remote);
     if (mismatch) return mismatch;
   }
-  return { capabilities: hello.capabilities as unknown as CaptureCapabilities, audioRecording: hello.audioRecording === true, audioRecordingPauseKeepalive: hello.audioRecordingPauseKeepalive === true };
+  return {
+    capabilities: hello.capabilities as unknown as CaptureCapabilities,
+    audioRecording: hello.audioRecording === true,
+    audioRecordingPauseKeepalive: hello.audioRecordingPauseKeepalive === true,
+    audioRecordingAttach: hello.audioRecordingAttach === true,
+  };
 }
 
-// Rust u64는 JSON number이므로 안전한 정수 범위를 넘으면 시간을 잘못 해석하지 않고 거부한다.
+// Rust u64는 JSON number이므로 안전한 정수 범위를 넘으면 시간을 잘못 해석하지 않고 거부한다. 선택 필드는 있을 때만 본다.
 function validAudioMetadata(audio: RecordingOutput['audio']): boolean {
+  const count = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0;
   return !!audio && audio.codec === 'aac_lc' && audio.sampleRate === 48000 && audio.channels === 1 &&
-    [audio.samples, audio.gaps, audio.paddingSamples, audio.queueHighWaterSamples].every(value => Number.isSafeInteger(value) && value >= 0);
+    [audio.samples, audio.gaps, audio.paddingSamples, audio.queueHighWaterSamples].every(count) &&
+    [audio.lateSamples, audio.restarts, audio.linkLosses, audio.detachedSamples, audio.overflowSamples]
+      .every(value => value === undefined || count(value));
 }
 
 /** 통로 하나로 엔진의 세션 호스트를 제어하는 프로토콜 클라이언트. 플랫폼 클라이언트가 통로를 만들어 쓴다. */
@@ -109,6 +125,8 @@ export class ScreenCaptureClient {
   readonly capabilities: CaptureCapabilities;
   readonly recordingAudioSupported: boolean;
   readonly recordingAudioPauseKeepaliveSupported: boolean;
+  /** `audioLinkLoss: 'continue'`와 `attachAudio`를 쓸 수 있는 엔진인지(hello `audioRecordingAttach`). */
+  readonly recordingAudioAttachSupported: boolean;
   readonly #transport: ProtocolTransport;
   readonly #timeoutMs: number;
   readonly #consentTimeoutMs: number;
@@ -119,11 +137,12 @@ export class ScreenCaptureClient {
   #nextId = 0;
   #shutdown: Promise<Outcome> | null = null;
 
-  private constructor(transport: ProtocolTransport, capabilities: CaptureCapabilities, options: ConnectOptions, audioRecording: boolean, audioRecordingPauseKeepalive: boolean) {
+  private constructor(transport: ProtocolTransport, options: ConnectOptions, hello: Hello) {
     this.#transport = transport;
-    this.capabilities = capabilities;
-    this.recordingAudioSupported = audioRecording && ['macos', 'windows'].includes(capabilities.platform);
-    this.recordingAudioPauseKeepaliveSupported = this.recordingAudioSupported && audioRecordingPauseKeepalive;
+    this.capabilities = hello.capabilities;
+    this.recordingAudioSupported = hello.audioRecording && ['macos', 'windows'].includes(hello.capabilities.platform);
+    this.recordingAudioPauseKeepaliveSupported = this.recordingAudioSupported && hello.audioRecordingPauseKeepalive;
+    this.recordingAudioAttachSupported = this.recordingAudioPauseKeepaliveSupported && hello.audioRecordingAttach;
     this.#timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.#consentTimeoutMs = options.consentTimeoutMs ?? DEFAULT_CONSENT_TIMEOUT_MS;
   }
@@ -153,7 +172,7 @@ export class ScreenCaptureClient {
           if (typeof hello === 'string') return fail(hello);
           settled = true;
           clearTimeout(timer);
-          client = new ScreenCaptureClient(transport, hello.capabilities, options, hello.audioRecording, hello.audioRecordingPauseKeepalive);
+          client = new ScreenCaptureClient(transport, options, hello);
           resolve({ ok: true, value: client });
         },
         closed: detail => (client ? client.#closed(detail) : fail(detail)),
@@ -203,6 +222,17 @@ export class ScreenCaptureClient {
   /** seal과 finalize를 한 번에 한다. */
   stop(): Promise<CaptureResult<RecordingOutput>> {
     return this.#call({ type: 'stop' }, outcome => outcome.output);
+  }
+
+  /**
+   * 녹화 중 끊긴 keepalive 녹화 오디오 링크 대신 새 녹화 소스의 endpoint를 진행 중인 세션에 붙인다.
+   * `audioLinkLoss: 'continue'`로 시작한 세션에서만 받는다. 능력이 없는 엔진에는 보내지 않는다(이전 엔진은 모르는 명령에 프로세스를 끝낸다).
+   */
+  attachAudio(audioInput: RecordingAudioInput): Promise<CaptureResult<SessionSnapshot>> {
+    if (!this.recordingAudioAttachSupported) {
+      return Promise.resolve({ ok: false, error: { code: 'capture_unavailable', detail: 'recording audio attach is unsupported by this screen capture engine' } });
+    }
+    return this.#call({ type: 'attach_audio', audioInput }, outcome => outcome.snapshot);
   }
 
   /** 엔진이 이번 실행에서 게시한 파일과 그 mux 결과(`.with-audio.mp4`)를 지운다. 파일 출력에서만 쓴다. */

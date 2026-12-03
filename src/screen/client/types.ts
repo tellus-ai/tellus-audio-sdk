@@ -77,7 +77,19 @@ export interface SessionConfig {
   /** 기본 false. desktop file 녹화에서 처리된 microphone/system mix를 AAC로 보관한다. */
   includeAudio?: boolean;
   /** 내부 native endpoint. 고수준 API에서는 audioCapture를 전달한다. */
-  audioInput?: { port: number; token: string };
+  audioInput?: RecordingAudioInput;
+  /**
+   * keepalive 녹화 오디오 링크가 녹화 중에 끊겼을 때의 처리. 기본 `'end'`(그때까지를 interruption으로 게시).
+   * `'continue'`는 녹화를 이어 가며 끊긴 동안을 무음으로 채우고 `attachAudio`로 새 링크를 붙일 수 있다.
+   * `recordingAudioAttachSupported`(hello `audioRecordingAttach`)인 엔진에만 보낸다. 이전 엔진은 모르는 필드로 start를 거절한다.
+   */
+  audioLinkLoss?: 'end' | 'continue';
+}
+
+/** 녹화 오디오 링크의 native endpoint. */
+export interface RecordingAudioInput {
+  port: number;
+  token: string;
 }
 
 export type RateControl =
@@ -107,9 +119,20 @@ export interface CaptureStats {
   captured: number;
   /** 새 화면 부재·짧은 처리 지연을 마지막 인코딩 화면으로 채운 프레임 수. */
   repeated: number;
+  /** 버린 프레임·슬롯의 합. 아래 원인별 수를 모두 더한 값이다. */
   dropped: number;
   encoded: number;
   bytesWritten: number;
+  /** 이하 `dropped`의 원인별 내역. 이전 엔진은 보내지 않는다. 인코더가 받을 수 없어 버린 슬롯. */
+  droppedBusy?: number;
+  /** 늦게 깨어나거나 인코더 역압 뒤 따라잡으며 건너뛴 슬롯. */
+  droppedSkipped?: number;
+  /** 인코더·플랫폼이 넘겨받은 프레임을 버린 수. */
+  droppedEncoder?: number;
+  /** 파일의 첫 키프레임 전에 와서 버린 프레임. */
+  droppedBeforeKeyframe?: number;
+  /** 게이트가 닫힌 시각이거나 표시 순서가 어긋나 버린 프레임. */
+  droppedOutsideGate?: number;
 }
 
 /** 단조 시각은 ns 10진수 문자열이다. JavaScript 숫자는 2^53 ns를 넘으면 정밀도를 잃는다. */
@@ -132,6 +155,16 @@ export interface RecordingAudioMetadata {
   gaps: number;
   paddingSamples: number;
   queueHighWaterSamples: number;
+  /** 오디오가 영상보다 1.5초 넘게 늦어 시간 기준 무음으로 채운 자리에 뒤늦게 도착해 버린 PCM 샘플 수(48 kHz). 그 무음은 `gaps`에 들어 있다. 이전 엔진은 보내지 않는다. */
+  lateSamples?: number;
+  /** 녹화 오디오 생산자가 시각 이상(격자 오류)이나 연결 대기열 초과로 구간을 다시 시작한 수(keepalive 연결만). 이전 엔진은 보내지 않는다. */
+  restarts?: number;
+  /** keepalive 링크가 녹화 중에 끊긴 횟수. 이전 엔진은 보내지 않는다. */
+  linkLosses?: number;
+  /** 링크가 끊긴 동안 엔진이 채운 무음 샘플 수(48 kHz, `gaps`에도 들어 있다). 이전 엔진은 보내지 않는다. */
+  detachedSamples?: number;
+  /** keepalive 링크에서 엔진이 영상을 기다리며 쓰지 못해 예산(10초)을 넘긴 가장 오래된 PCM을 버린 샘플 수. 버린 자리는 gap이다. 이전 엔진은 보내지 않는다. */
+  overflowSamples?: number;
 }
 
 export interface RecordingOutput {
@@ -154,8 +187,30 @@ export interface RecordingOutput {
 export type CaptureIssue =
   /** 소스 모드가 바뀌거나 화면이 대체됐다. macOS는 내장 우선(없으면 주 화면), Windows는 주 화면으로 대체하며 출력 크기·비율을 유지한다. */
   | { type: 'source_changed'; source: ResolvedSource }
-  /** Windows: UAC 창·잠금·모드 변경으로 끊긴 화면 복제를 다시 만들어 같은 디스플레이를 이어 녹화한다. */
-  | { type: 'access_lost_recovered' };
+  /** Windows: UAC 창·잠금·모드 변경으로 끊긴 화면 복제를 다시 만들어 같은 디스플레이를 이어 녹화한다.
+   * macOS: 오류 없이 멈춘 스트림을 같은 디스플레이로 다시 열었거나 `access_lost` 뒤 다시 열렸다. 오류 없이 멈춘 스트림을
+   * 첫 시도에 다시 열면 그동안 마지막 화면을 이어 쓰고, 첫 시도가 실패하면 다시 열 때까지 영상은 일시정지처럼 빠진다. */
+  | { type: 'access_lost_recovered' }
+  /** macOS: 멈춘 화면 캡처를 빠른 재시도(20회) 안에 다시 열지 못해 5초 간격으로 계속 다시 시도한다. 공유할 디스플레이가
+   * 하나도 없는 경우(잠금·절전 직후)도 같이 센다. 세션은 이어지고 그동안 영상은 일시정지처럼 빠진다. 다시 열리면
+   * `access_lost_recovered`가 온다. 화면 기록 권한이 없어지면 재시도 없이 permission_denied로 끝난다.
+   * 그동안 녹화 오디오는 쓰이지 못한다. keepalive 녹화 오디오 링크는 가장 오래된 PCM을 버리며 이어 가지만(`overflowSamples`),
+   * v1(abort) 녹화 오디오 링크는 suspended가 10초를 넘으면 오디오 예산 초과 interruption으로 끝난다. */
+  | { type: 'access_lost' }
+  /**
+   * 녹화 오디오 생산자가 시각 이상이나 대기열 초과로 구간을 다시 시작했다(keepalive 연결만). 빈 곳은 무음이고 녹화는 이어진다.
+   * 첫 재시작에 오고, 재시작이 이어지는 동안은 마지막 알림 뒤 10초가 지난 재시작마다 다시 온다. `restarts`는 세션 누계, `reason`은 마지막 원인이다.
+   */
+  | { type: 'recording_audio_restarted'; reason: string; restarts: number }
+  /**
+   * `audioLinkLoss: 'continue'` 세션의 keepalive 녹화 오디오 링크가 끊겼다. 녹화는 이어지고 끊긴 동안은 무음이다.
+   * 새 녹화 소스의 `{ port, token }`을 `attachAudio`로 붙이면 소리가 다시 들어간다. `detail`은 진단용 문장이며 분기 값이 아니다.
+   */
+  | { type: 'recording_audio_link_lost'; detail: string }
+  /** 녹화 중 1초 창에서 슬롯의 10% 이상을 버렸다(인코더 밀림·늦은 깨어남). 녹화는 이어진다. 해제 전에는 다시 오지 않는다. */
+  | { type: 'capture_overloaded'; droppedPercent: number }
+  /** 과부하 뒤 버린 슬롯이 1% 미만인 1초 창이 5번 이어졌다. */
+  | { type: 'capture_overload_cleared' };
 
 export type SessionState =
   | { phase: 'arming' | 'armed' | 'recording' | 'paused' | 'sealed' }

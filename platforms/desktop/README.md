@@ -147,6 +147,21 @@ if (recorder.recordingAudioPauseKeepaliveSupported) {
 
 새 실패 코드: `recording_audio_invalid_pause_mode`(`pauseMode`가 `'abort'`·`'keepalive'`가 아님), `recording_audio_generation_unavailable`(재개 때 믹서 녹화 세대를 새로 받지 못함). 기존 코드는 바뀌지 않았습니다. 엔진 v0.4.6 전의 구버전 native에서는 `'keepalive'`가 무시되거나 거부될 수 있습니다.
 
+### 입력 지연·오류에도 녹화 이어 가기 (엔진 v0.4.16, SDK 0.3.16)
+
+엔진 v0.4.16부터 화면 녹화는 인코더 정체, 입력 지연, 일시적 오류로 바로 끝나지 않고 이어 가며 원인을 이벤트와 결과에 남깁니다.
+
+- `onEvent`의 `issue`에 다음이 추가됐습니다. 모두 녹화가 이어지는 동안 오는 알림입니다.
+  - `access_lost`: macOS 화면 캡처를 빠른 재시도 안에 다시 열지 못해 5초 간격으로 계속 시도합니다. 다시 열리면 `access_lost_recovered`가 옵니다.
+  - `recording_audio_restarted`: keepalive 녹화 오디오가 시각 이상이나 대기열 초과로 구간을 다시 시작했습니다.
+  - `recording_audio_link_lost`: `audioLinkLoss: 'continue'` 세션의 녹화 오디오 연결이 끊겼습니다.
+  - `capture_overloaded`·`capture_overload_cleared`: 1초 창에서 슬롯의 10% 이상을 버렸거나, 그 상태가 풀렸습니다.
+- `stats`의 `dropped`는 원인별 필드(`droppedBusy`·`droppedSkipped`·`droppedEncoder`·`droppedBeforeKeyframe`·`droppedOutsideGate`)로도 옵니다.
+- 결과 `audio`에 선택 필드 `lateSamples`·`restarts`·`linkLosses`·`detachedSamples`·`overflowSamples`가 붙습니다. 오디오가 영상보다 1.5초 넘게 늦으면 그 구간을 무음(`gaps`)으로 채우고, 뒤늦게 온 PCM은 `lateSamples`로 셉니다.
+- `start`의 `audioLinkLoss`는 keepalive 녹화 오디오 연결이 녹화 중에 끊겼을 때의 처리입니다. 기본 `'end'`는 그때까지를 interruption으로 게시하며 이전과 같습니다. `'continue'`는 녹화를 이어 가고 끊긴 뒤를 무음으로 채웁니다.
+  - `ScreenCaptureProcess`에는 끊긴 연결을 다시 붙이는 API가 아직 없습니다. `'continue'`를 쓰면 끊긴 뒤 나머지가 무음으로 남습니다.
+  - 엔진 v0.4.16 전의 실행 파일은 이 필드를 몰라 `start`를 거절합니다.
+
 ## 디지털 게인
 
 ```ts

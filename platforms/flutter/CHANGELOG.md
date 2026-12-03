@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.16
+
+- Uses engine 0.4.16. The Flutter plugin API is unchanged.
+
 ## 0.3.15
 
 - First Flutter plugin release. Apps add the plugin as a git dependency on this repository (`ref: v0.3.15`, `path: platforms/flutter`). Building the SDK and Node.js are not needed.
