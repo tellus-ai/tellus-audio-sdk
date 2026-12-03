@@ -1,6 +1,6 @@
 {
   "name": "@tellus-ai/audio-sdk-flutter",
-  "version": "0.3.15",
+  "version": "0.3.16",
   "private": true,
   "description": "Tellus Audio SDK for Flutter: engine installer of the Flutter plugin",
   "tellusPlatform": "flutter",
