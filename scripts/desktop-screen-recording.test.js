@@ -46,7 +46,7 @@ require('node:readline').createInterface({input:process.stdin}).on('line', line 
     if(result.status==='ok') {result.snapshot=snapshot;send({event:{type:'state',snapshot}});}
     if(c.config.output.label==='early-interrupt') {snapshot={...snapshot,state:{phase:'finished',output}};send({event:{type:'state',snapshot}});}
   } else if(c.type==='finalize'&&snapshot.state.phase!=='sealed'&&snapshot.state.phase!=='finished') result={status:'error',error:{code:'invalid_state',detail:'must seal first'}};
-  else if(c.type==='stop'||c.type==='finalize') {if(snapshot.captureId==='unsafe') audio.samples=Number.MAX_SAFE_INTEGER+1;result.output=output;snapshot={...snapshot,state:{phase:'finished',output}};previousTerminal=snapshot;if(snapshot.captureId==='restart-on-event')send({event:{type:'state',snapshot}});}
+  else if(c.type==='stop'||c.type==='finalize') {if(snapshot.captureId==='unsafe') audio.samples=Number.MAX_SAFE_INTEGER+1;if(snapshot.captureId==='counters') Object.assign(audio,{lateSamples:0,restarts:1,linkLosses:1,detachedSamples:96,overflowSamples:480});if(snapshot.captureId==='bad-counters') audio.restarts=-1;result.output=output;snapshot={...snapshot,state:{phase:'finished',output}};previousTerminal=snapshot;if(snapshot.captureId==='restart-on-event')send({event:{type:'state',snapshot}});}
   else if(c.type==='open_gate'&&snapshot.captureId==='interrupt') {snapshot.state={phase:'finished',output};send({event:{type:'state',snapshot}});result.snapshot=snapshot;}
   else if(c.type==='seal') {snapshot.state={phase:'sealed'};result.snapshot=snapshot;}
   else if(c.type==='shutdown') {send({response:{id,result}});return process.exit(0);}
@@ -119,6 +119,25 @@ test('terminal interruption detaches and video-only start remains compatible',as
 test('unsafe native audio counters fail explicitly and detach the source', async t=>{
   const f=await fixture(t),capture=source();
   assert.equal((await f.recorder.start(config(capture,'unsafe'))).ok,true);
+  const result=await f.recorder.stop();
+  assert.equal(result.ok,false);
+  assert.match(result.error.detail,/unsafe recording audio metadata/);
+  assert.deepEqual(capture.stopped,['token-0']);
+});
+
+test('engine 0.4.16 recording audio counters and audioLinkLoss cross the process boundary', async t=>{
+  const f=await fixture(t),capture=source();
+  assert.equal((await f.recorder.start({...config(capture,'counters'),audioPauseMode:'keepalive',audioLinkLoss:'continue'})).ok,true);
+  assert.equal(f.commands().find(x=>x.command.type==='start').command.config.audioLinkLoss,'continue');
+  const result=await f.recorder.stop();
+  assert.equal(result.ok,true,JSON.stringify(result));
+  const {lateSamples,restarts,linkLosses,detachedSamples,overflowSamples}=result.value.audio;
+  assert.deepEqual({lateSamples,restarts,linkLosses,detachedSamples,overflowSamples},{lateSamples:0,restarts:1,linkLosses:1,detachedSamples:96,overflowSamples:480});
+});
+
+test('an invalid optional recording audio counter fails explicitly', async t=>{
+  const f=await fixture(t),capture=source();
+  assert.equal((await f.recorder.start(config(capture,'bad-counters'))).ok,true);
   const result=await f.recorder.stop();
   assert.equal(result.ok,false);
   assert.match(result.error.detail,/unsafe recording audio metadata/);
