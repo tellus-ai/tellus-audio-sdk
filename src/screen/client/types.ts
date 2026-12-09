@@ -33,7 +33,7 @@ export interface CaptureError {
 export type CaptureResult<T> = { ok: true; value: T } | { ok: false; error: CaptureError };
 
 /** display: 디스플레이(데스크톱)·선택한 화면(웹)·기기 전체 화면(모바일), application: 앱 자신의 화면(모바일), window·tab: 웹에서 고른 창·탭. */
-export type SourceKind = 'display' | 'application' | 'window' | 'tab';
+export type SourceKind = 'display' | 'application' | 'window' | 'tab' | 'camera';
 
 export interface CaptureCapabilities {
   platform: 'windows' | 'macos' | 'ios' | 'android' | 'web';
@@ -58,12 +58,14 @@ export interface PixelSize {
  * display_at: 그 지점의 디스플레이(데스크톱). Windows는 물리 픽셀(`screen.dipToScreenPoint` 결과), macOS는 좌상단 원점의 전역 point다.
  * current_application: 앱 자신의 화면(모바일). system_picker: start 전에 사용자가 선택 창에서 고른 소스(웹).
  * device_screen: 기기 화면 전체(모바일). 다른 앱과 홈 화면도 찍히며 start에서 시스템 허용 창이 뜬다.
+ * camera: macOS 또는 Windows 카메라. deviceId가 없으면 시스템 기본 카메라를 쓴다.
  */
 export type SourceRequest =
   | { type: 'display_at'; point: { x: number; y: number } }
   | { type: 'current_application' }
   | { type: 'system_picker' }
-  | { type: 'device_screen' };
+  | { type: 'device_screen' }
+  | { type: 'camera'; deviceId?: string };
 
 /** file: 녹화 루트 아래 파일(데스크톱·모바일). label은 영문 소문자·숫자·`-` 1~32자. fragments: fMP4 조각을 차례로 받는다(웹). */
 export type OutputTarget = { type: 'file'; label: string } | { type: 'fragments' };

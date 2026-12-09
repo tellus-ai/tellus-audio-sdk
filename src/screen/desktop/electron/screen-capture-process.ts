@@ -181,6 +181,10 @@ export class ScreenCaptureProcess {
     const audio = config.includeAudio === undefined ? false : config.includeAudio;
     const invalid = (detail: string): Promise<CaptureResult<SessionSnapshot>> => Promise.resolve({ ok: false, error: { code: 'invalid_request', detail } });
     if (typeof audio !== 'boolean' || ('audioInput' in config) || (!audio && config.audioCapture !== undefined)) return invalid('includeAudio and audioCapture must be configured together; audioInput is internal');
+    if (config.source.type === 'camera' && audio) return invalid('camera recording does not include audio');
+    if (config.source.type === 'camera' && !this.capabilities.sourceKinds.includes('camera')) {
+      return Promise.resolve({ ok: false, error: { code: 'capture_unavailable', detail: 'camera recording is unsupported by this backend' } });
+    }
     if (this.#closing || !this.#client.running) return invalid('screen capture process is closing');
     if (audio && (!this.recordingAudioSupported || config.output.type !== 'file')) return Promise.resolve({ ok: false, error: { code: 'capture_unavailable', detail: 'screen recording audio is unsupported by this backend' } });
     if (audio && (typeof config.audioCapture?.createRecordingAudioSource !== 'function' || typeof config.audioCapture?.stopRecordingAudioSource !== 'function')) return invalid('includeAudio requires a recording-audio-enabled native AudioCapture');

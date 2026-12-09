@@ -59,3 +59,29 @@ test('desktop checkMicCapturePermissionInfoAsync resolves a native rejection to 
   assert.equal(result.status, 'denied');
   assert.match(result.error, /Microphone permission denied$/);
 });
+
+test('desktop exposes camera enumeration and checks permission without opening a prompt', () => {
+  const devices = [{ id: 'camera-id', name: 'Camera', isDefault: true }];
+  const permission = {
+    granted: false, request: 'camera', permissionScope: 'camera',
+    backend: 'av_capture', status: 'not-determined', message: 'Camera access has not been requested.',
+  };
+  const calls = [];
+  const api = wrapper({
+    listCameraDevices: () => devices,
+    checkCameraCapturePermissionInfo: () => permission,
+    requestInitialCameraPermissionOpen() { calls.push('prompt'); return { opened: true }; },
+    requestCameraPermission() { calls.push('settings'); return { opened: true }; },
+  });
+  assert.deepEqual(api.listCameraDevices(), devices);
+  assert.deepEqual(api.checkCameraCapturePermissionInfo(), permission);
+  assert.deepEqual(calls, []);
+  assert.equal(api.requestInitialCameraPermissionOpen().opened, true);
+  assert.equal(api.requestCameraPermission().opened, true);
+  assert.deepEqual(calls, ['prompt', 'settings']);
+
+  const old = wrapper({});
+  assert.equal(old.listCameraDevices().length, 0);
+  assert.equal(old.checkCameraCapturePermissionInfo().backend, 'unsupported');
+  assert.equal(old.requestCameraPermission().opened, false);
+});
