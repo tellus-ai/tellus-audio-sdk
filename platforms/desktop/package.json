@@ -17,6 +17,10 @@
     "./screen": {
       "types": "./runtime/screen/desktop/electron/screen-capture-process.d.ts",
       "default": "./runtime/screen/desktop/electron/screen-capture-process.js"
+    },
+    "./stream": {
+      "types": "./runtime/stream/desktop/electron/stream-host-process.d.ts",
+      "default": "./runtime/stream/desktop/electron/stream-host-process.js"
     }
   },
   "files": [

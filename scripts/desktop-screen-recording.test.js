@@ -18,7 +18,7 @@ const { ScreenCaptureProcess } = require('../platforms/desktop/runtime/screen/de
 
 async function fixture(t, old = false) {
   // old=true는 구버전 hello, old='no-keepalive'는 녹화 오디오만 알리고 pause keepalive는 알리지 않는 hello다.
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), old === 'no-keepalive' ? 'screen-nokeep-' : old ? 'screen-old-' : 'screen-audio-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), old === 'camera' ? 'screen-camera-' : old === 'no-keepalive' ? 'screen-nokeep-' : old ? 'screen-old-' : 'screen-audio-'));
   const executable = path.join(root, 'host');
   const script = path.join(root, 'host.js');
   fixtureScripts.set(executable, script);
@@ -30,7 +30,7 @@ const audio = {codec:'aac_lc',sampleRate:48000,channels:1,samples:960,gaps:0,pad
 const output = {file:root+'/result.mp4',mediaDurationUs:20000,firstFrame:null,pauses:[],stats:{},interruption:null,audio};
 let snapshot, previousTerminal, lateAfterStart;
 let nextSession = 0;
-send({hello:{protocolVersion:1,...(root.includes('screen-old-')?{}:{audioRecording:true,...(root.includes('screen-nokeep-')?{}:{audioRecordingPauseKeepalive:true})}),monotonicNow:process.hrtime.bigint().toString(),capabilities:{platform:'macos',consent:'system_permission',selection:'programmatic',sourceKinds:['display']}}});
+send({hello:{protocolVersion:1,...(root.includes('screen-old-')?{}:{audioRecording:true,...(root.includes('screen-nokeep-')?{}:{audioRecordingPauseKeepalive:true})}),monotonicNow:process.hrtime.bigint().toString(),capabilities:{platform:'macos',consent:'system_permission',selection:'programmatic',sourceKinds:root.includes('screen-camera-')?['display','camera']:['display']}}});
 require('node:readline').createInterface({input:process.stdin}).on('line', line => {
   fs.appendFileSync(root+'/commands.jsonl',line+'\\n');
   const {id,command:c}=JSON.parse(line);
@@ -268,4 +268,19 @@ test('start validates audioPauseMode and forwards it to the audio source without
   assert.equal((await f.recorder.start({ ...config(other, 'b'), audioPauseMode: 'keepalive' })).ok, true);
   assert.deepEqual(other.options, [{ pauseMode: 'abort' }, { pauseMode: 'keepalive' }]);
   assert.equal('audioPauseMode' in f.commands().filter(x => x.command.type === 'start')[1].command.config, false);
+});
+
+test('camera recording sends the selected device and rejects audio or unsupported backends before starting', async t => {
+  const supported = await fixture(t, 'camera');
+  const unsupported = await fixture(t, true);
+  const camera = { ...config(undefined), source: { type: 'camera', deviceId: 'camera-id' }, includeAudio: false };
+  assert.equal((await unsupported.recorder.start(camera)).error.code, 'capture_unavailable');
+
+  const audioCapture = source();
+  assert.equal((await supported.recorder.start({ ...camera, includeAudio: true, audioCapture })).error.code, 'invalid_request');
+  assert.equal(audioCapture.created.length, 0);
+  assert.equal((await supported.recorder.start(camera)).ok, true);
+  const starts = supported.commands().filter(entry => entry.command.type === 'start');
+  assert.equal(starts.length, 1);
+  assert.deepEqual(starts[0].command.config.source, camera.source);
 });

@@ -1,4 +1,5 @@
 export { ScreenCaptureProcess, SCREEN_CAPTURE_PROTOCOL_VERSION } from '../../../screen/desktop/electron/screen-capture-process.js';
+export * from '../../../stream/desktop/electron/stream-host-process.js';
 export type { ScreenCaptureStartConfig, ScreenCaptureLaunchOptions, ScreenCaptureEvent, RecordingAudioCapture, RecordingAudioSource } from '../../../screen/desktop/electron/screen-capture-process.js';
 export type { CaptureResult as ScreenCaptureResult, CaptureError as ScreenCaptureError, SessionConfig as ScreenSessionConfig, RecordingOutput, RecordingAudioMetadata, SessionSnapshot, CaptureCapabilities, SourceRequest, OutputTarget } from '../../../screen/client/types.js';
 import { release as osRelease } from 'node:os';
@@ -461,6 +462,27 @@ export interface SystemAudioPermissionOpenResult extends PermissionOpenResult {}
 export interface ScreenCapturePermissionOpenResult extends PermissionOpenResult {}
 export interface AccessibilityPermissionOpenResult extends PermissionOpenResult {}
 
+export interface CameraDeviceInfo {
+  /** Pass this ID to a camera recording's source.deviceId. */
+  id: string;
+  name: string;
+  isDefault: boolean;
+}
+
+export interface CameraPermissionCheckResult {
+  granted: boolean;
+  request: 'camera';
+  permissionScope: 'camera';
+  backend: 'av_capture' | 'media_capture' | 'unsupported';
+  status: CapturePermissionStatus;
+  message: string;
+  error?: string;
+  rawStatus?: string;
+  rawResult?: CapturePermissionRawResult;
+}
+
+export interface CameraPermissionOpenResult extends PermissionOpenResult {}
+
 /** Result of checking the Accessibility permission needed to read the meeting app's window. */
 export interface AccessibilityPermissionCheckResult {
   /** True if the meeting app's window can be read. Also true on platforms that need no permission. */
@@ -497,6 +519,10 @@ const {
   requestInitialSystemAudioPermissionOpen: nativeRequestInitialSystemAudioPermissionOpen,
   requestSystemAudioPermission: nativeRequestSystemAudioPermission,
   requestScreenCapturePermission: nativeRequestScreenCapturePermission,
+  checkCameraCapturePermissionInfo: nativeCheckCameraCapturePermissionInfo,
+  requestInitialCameraPermissionOpen: nativeRequestInitialCameraPermissionOpen,
+  requestCameraPermission: nativeRequestCameraPermission,
+  listCameraDevices: nativeListCameraDevices,
   checkAccessibilityPermissionInfo: nativeCheckAccessibilityPermissionInfo,
   requestAccessibilityPermission: nativeRequestAccessibilityPermission,
   getMicActiveApps: nativeGetMicActiveApps,
@@ -1323,6 +1349,39 @@ export const requestSystemAudioPermission: () => SystemAudioPermissionOpenResult
   callPermissionOpen(nativeRequestSystemAudioPermission);
 export const requestScreenCapturePermission: () => ScreenCapturePermissionOpenResult = () =>
   callPermissionOpen(nativeRequestScreenCapturePermission);
+
+const CAMERA_UNSUPPORTED = 'camera_unsupported: install a native engine with camera support';
+
+/** Lists cameras without opening them or requesting permission. */
+export function listCameraDevices(): CameraDeviceInfo[] {
+  return typeof nativeListCameraDevices === 'function' ? nativeListCameraDevices() : [];
+}
+
+/** Checks the camera permission without showing a prompt. */
+export function checkCameraCapturePermissionInfo(): CameraPermissionCheckResult {
+  if (typeof nativeCheckCameraCapturePermissionInfo === 'function') return nativeCheckCameraCapturePermissionInfo();
+  return {
+    granted: false,
+    request: 'camera',
+    permissionScope: 'camera',
+    backend: 'unsupported',
+    status: 'unknown',
+    message: CAMERA_UNSUPPORTED,
+    error: CAMERA_UNSUPPORTED,
+  };
+}
+
+/** Requests the initial camera prompt. Call from a user action and check the grant again afterward. */
+export function requestInitialCameraPermissionOpen(): CameraPermissionOpenResult {
+  if (typeof nativeRequestInitialCameraPermissionOpen !== 'function') return { opened: false, error: CAMERA_UNSUPPORTED };
+  return callPermissionOpen(nativeRequestInitialCameraPermissionOpen);
+}
+
+/** Requests camera access or opens Settings. The result indicates whether the request opened. */
+export function requestCameraPermission(): CameraPermissionOpenResult {
+  if (typeof nativeRequestCameraPermission !== 'function') return { opened: false, error: CAMERA_UNSUPPORTED };
+  return callPermissionOpen(nativeRequestCameraPermission);
+}
 
 const ACCESSIBILITY_PERMISSION_UNSUPPORTED =
   'accessibility_permission_unsupported: install a native engine with accessibility permission support';

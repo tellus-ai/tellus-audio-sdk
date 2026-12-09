@@ -127,3 +127,15 @@ test('screen executable resolver honors Electron ASAR unpacked vendor root',()=>
   const executable=f.paths.join(assetRoot,'bin','screen-capture.exe');f.files.add(executable);
   assert.equal(f.runtime.resolveScreenCaptureExecutable(),executable);
 });
+
+test('macOS resolves the installed stream host from Electron ASAR unpacked assets', () => {
+  const packageRoot = '/Tellus/app.asar/node_modules/audio-sdk';
+  const assetRoot = path.posix.join(packageRoot.replace('app.asar', 'app.asar.unpacked'), 'vendor', 'darwin-universal');
+  const f = fixture({ platform: 'darwin', packageRoot, assetRoot });
+  const host = f.paths.join(assetRoot, 'bin', 'stream-host');
+  assert.throws(() => f.runtime.resolveStreamHostExecutable(), /stream host executable unavailable/);
+  f.files.add(host);
+  assert.equal(f.runtime.resolveStreamHostExecutable(), host);
+  assert.equal(f.loads.length, 0);
+  assert.throws(() => fixture().runtime.resolveStreamHostExecutable(), /supported on macOS/);
+});

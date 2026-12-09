@@ -89,6 +89,74 @@ async function createEngine(micDeviceId: string, systemAudioDeviceId: string) {
 
 `speakerEnabled`와 `systemAudioDeviceId`는 시스템 소리 녹음 대상입니다. SDK 재생 출력 선택은 Desktop에서 지원하지 않습니다. Windows는 CPAL 출력 ID, macOS는 14.2+ CoreAudio Tap 출력 UID, Linux는 PulseAudio sink ID를 사용합니다. Linux의 ALSA 기본 경로 alias와 macOS ScreenCaptureKit의 명시 출력 선택은 `unsupported`로 거부합니다. OS 입력 볼륨은 유지하며 게인은 해당 캡처의 처리된 신호에만 적용합니다.
 
+## 카메라 녹화
+
+macOS와 Windows에서 엔진 v0.5.0 이상을 사용합니다. 장치 목록과 권한 상태는 카메라를 열지 않고 조회할 수 있습니다. 사용자가 접근을 요청하면 `requestInitialCameraPermissionOpen()` 또는 `requestCameraPermission()`을 호출한 뒤 `checkCameraCapturePermissionInfo().granted`를 다시 확인합니다. 권한 요청의 `opened`는 창을 열었는지 알려 줍니다.
+
+```ts
+import {
+  ScreenCaptureProcess, checkCameraCapturePermissionInfo, listCameraDevices,
+} from '@tellus-ai/audio-sdk-desktop';
+
+if (!checkCameraCapturePermissionInfo().granted) throw new Error('Camera access is required');
+const device = listCameraDevices().find(camera => camera.isDefault);
+const launched = await ScreenCaptureProcess.launch({ root: recordingsDirectory });
+if (!launched.ok) throw new Error(launched.error.detail);
+const recorder = launched.value;
+try {
+  const started = await recorder.start({
+    captureId: conversationId,
+    source: { type: 'camera', deviceId: device?.id },
+    output: { type: 'file', label: 'camera' },
+    captureCursor: false,
+  });
+  if (!started.ok) throw new Error(started.error.detail);
+  const opened = await recorder.openGate();
+  if (!opened.ok) throw new Error(opened.error.detail);
+  await waitForUserToStop();
+  const stopped = await recorder.stop();
+  if (!stopped.ok) throw new Error(stopped.error.detail);
+  console.log(stopped.value.file);
+} finally {
+  await recorder.shutdown();
+}
+```
+
+`deviceId`를 생략하면 시스템 기본 카메라를 사용합니다. 카메라 녹화는 영상으로 MP4를 만들며 `includeAudio`의 기본값은 `false`입니다.
+
+## 실시간 더빙 송출
+
+Electron 메인 프로세스에서 `@tellus-ai/audio-sdk-desktop/stream`의 `StreamHostProcess`를 사용합니다. `bin/stream-host`가 있는 macOS 엔진 패키지가 필요합니다. Electron 패키징 시 실행 파일이 `app.asar.unpacked`에 포함되도록 설정합니다. RTMP(S) 주소의 스트림 키는 메인 프로세스에서 관리합니다.
+
+```ts
+import { StreamHostProcess } from '@tellus-ai/audio-sdk-desktop/stream';
+
+const host = await StreamHostProcess.launch();
+const unsubscribe = host.onEvent(handleStreamEvent);
+try {
+  await host.createSession({ camera: {} });
+  await host.addOutput({ outputId: 'en', language: 'en', url: publishUrl, delayMs: 5000 });
+  await host.start(); // 여기서 카메라를 엽니다.
+  for await (const segment of translatedSpeech) {
+    await host.sendDubSegment({
+      outputId: 'en',
+      seq: segment.seq,
+      sourceStartNs: segment.originalSpeechStartNs,
+      sampleRate: 48000,
+      channels: 1,
+      format: 's16le',
+      pcm: segment.pcm,
+    });
+  }
+  await host.stop();
+} finally {
+  unsubscribe();
+  await host.shutdown();
+}
+```
+
+`sourceStartNs`는 원본 발화가 시작된 시각을 엔진의 단조 시계 기준으로 나타낸 `bigint`입니다. 앱의 시계가 다르면 `getClock()` 요청 전후의 앱 시각과 엔진 시각으로 기준을 맞춥니다. `seq`는 출력별로 엄격히 증가하는 `bigint`입니다. `sendDubSegment`는 PCM을 로컬 연결에 쓴 뒤 반환합니다. 예약 오류와 늦은 구간은 `onEvent`로 받습니다. 출력은 세션당 최대 다섯 개이고, `stop()`은 출력을 모두 제거합니다. 재시작 전 같은 출력을 다시 추가합니다.
+
 ## DSP mixed 오디오를 포함한 MP4
 
 macOS·Windows에서 `ScreenCaptureProcess`를 desktop 진입점 또는 `@tellus-ai/audio-sdk-desktop/screen`으로 가져옵니다. 이 API를 포함한 native kit가 필요하며, 구형 실행 파일이나 오디오 기능이 없는 엔진은 요청을 명시적으로 거부합니다.

@@ -165,3 +165,11 @@ export function resolveScreenCaptureExecutable(): string {
   if (!found) throw new Error('screen capture executable unavailable: install a screen-recording-enabled native engine');
   return found;
 }
+
+/** Finds the stream host in the installed macOS engine kit. */
+export function resolveStreamHostExecutable(): string {
+  if (platform !== 'darwin') throw new Error('live dubbing streams are supported on macOS');
+  const found = findExistingPath([join('bin', 'stream-host')]);
+  if (!found) throw new Error('stream host executable unavailable: install a streaming-enabled native engine');
+  return found;
+}
