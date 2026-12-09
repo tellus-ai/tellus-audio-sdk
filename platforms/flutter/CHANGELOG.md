@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- Pins native engine 0.5.1 for iOS and Android.
+
 ## 0.4.0
 
 - Uses engine 0.5.1.

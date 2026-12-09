@@ -26,7 +26,7 @@ dependencies:
   tellus_audio_sdk:
     git:
       url: https://github.com/tellus-ai/tellus-audio-sdk
-      ref: v0.4.0
+      ref: v0.5.1
       path: platforms/flutter
 ```
 
