@@ -299,8 +299,15 @@ export interface MicActiveApp {
   bundleId?: string;
 }
 
-/** The Zoom desktop app, or Google Meet in a browser. */
-export type MeetingAppId = 'zoom' | 'google_meet';
+/** App ID reported by the native engine and accepted for manual meeting sync. */
+export type MeetingAppId =
+  | 'zoom'
+  | 'google_meet'
+  | 'naver_works'
+  | 'line_works'
+  | 'discord'
+  | 'webex'
+  | 'slack';
 export type MeetingSyncMode = 'off' | 'auto' | 'manual';
 export type MeetingSyncStateName = 'off' | 'idle' | 'needs_link' | 'synced' | 'lost';
 export type MeetingSyncReason =

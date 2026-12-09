@@ -40,10 +40,10 @@ test('desktop meeting sync requests reach a native engine that supports them', (
   const { AudioCapture } = loadWrapper({ AudioCapture: meetingSyncNative(calls) });
   const capture = new AudioCapture({ micEnabled: true, speakerEnabled: true });
 
-  capture.setMeetingSync({ mode: 'manual', targetAppId: 'zoom' });
+  capture.setMeetingSync({ mode: 'manual', targetAppId: 'slack' });
   const state = capture.getMeetingSyncState();
 
-  assert.deepEqual(calls, [['setMeetingSync', { mode: 'manual', targetAppId: 'zoom' }], ['getMeetingSyncState']]);
+  assert.deepEqual(calls, [['setMeetingSync', { mode: 'manual', targetAppId: 'slack' }], ['getMeetingSyncState']]);
   assert.equal(state.state, 'synced');
 });
 
@@ -113,21 +113,21 @@ test('the accessibility permission request reports what was opened like the othe
   assert.match(result.error, /accessibility_permission_unsupported/);
 });
 
-// Meeting app IDs and needs_link/lost reasons returned by engine 0.4.0 (mod.rs and observation.rs in the engine's src/platforms/desktop/meeting).
-const ENGINE_MEETING_APP_IDS = ['zoom', 'google_meet'];
+// Meeting app IDs and needs_link/lost reasons returned by the pinned native engine.
+const ENGINE_MEETING_APP_IDS = ['zoom', 'google_meet', 'naver_works', 'line_works', 'discord', 'webex', 'slack'];
 const ENGINE_MEETING_SYNC_REASONS = ['accessibility_permission', 'control_not_found', 'unknown_label',
   'app_not_running', 'read_failed', 'meeting_hidden'];
 
-test('desktop meeting sync types accept every app ID and reason the 0.4.0 engine reports', t => {
+test('desktop meeting sync types accept every app ID and reason the engine reports', t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'tellus-sdk-meeting-types-'));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
   const usage = path.join(directory, 'meeting-sync.ts');
   fs.writeFileSync(usage, `import type { MeetingAppId, MeetingCandidate, MeetingSyncEvent, MeetingSyncOptions, MeetingSyncReason } from ${JSON.stringify(wrapperPath)};
 const apps: MeetingAppId[] = ${JSON.stringify(ENGINE_MEETING_APP_IDS)};
 const reasons: MeetingSyncReason[] = ${JSON.stringify(ENGINE_MEETING_SYNC_REASONS)};
-const options: MeetingSyncOptions = { mode: 'manual', targetAppId: 'google_meet' };
-const candidate: MeetingCandidate = { processId: 7, appName: 'Google Chrome', bundleId: 'com.google.Chrome', appId: 'google_meet' };
-const event: MeetingSyncEvent = { state: 'needs_link', mode: 'auto', appId: 'google_meet', reason: 'meeting_hidden', micMuted: false, micControlled: false, observedAtMs: 1 };
+const options: MeetingSyncOptions = { mode: 'manual', targetAppId: 'discord' };
+const candidate: MeetingCandidate = { processId: 7, appName: 'Slack', bundleId: 'com.tinyspeck.slackmacgap', appId: 'slack' };
+const event: MeetingSyncEvent = { state: 'synced', mode: 'auto', appId: 'webex', meetingAudio: 'not_joined', micMuted: true, micControlled: true, observedAtMs: 1 };
 void apps; void reasons; void options; void candidate; void event;
 `);
   const program = ts.createProgram([usage], { noEmit: true, strict: true, skipLibCheck: true,

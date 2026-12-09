@@ -93,6 +93,8 @@ async function createEngine(micDeviceId: string, systemAudioDeviceId: string) {
 
 macOS와 Windows에서 엔진 v0.5.0 이상을 사용합니다. 장치 목록과 권한 상태는 카메라를 열지 않고 조회할 수 있습니다. 사용자가 접근을 요청하면 `requestInitialCameraPermissionOpen()` 또는 `requestCameraPermission()`을 호출한 뒤 `checkCameraCapturePermissionInfo().granted`를 다시 확인합니다. 권한 요청의 `opened`는 창을 열었는지 알려 줍니다.
 
+macOS에서는 배포용 앱의 `Info.plist`에 `NSCameraUsageDescription`을 설정합니다. Hardened Runtime으로 서명할 때는 앱과 카메라를 여는 실행 파일에 `com.apple.security.device.camera` entitlement를 추가합니다. 녹화는 `screen-capture`, 실시간 더빙 송출은 `stream-host`가 카메라를 엽니다.
+
 ```ts
 import {
   ScreenCaptureProcess, checkCameraCapturePermissionInfo, listCameraDevices,
@@ -126,7 +128,7 @@ try {
 
 ## 실시간 더빙 송출
 
-Electron 메인 프로세스에서 `@tellus-ai/audio-sdk-desktop/stream`의 `StreamHostProcess`를 사용합니다. `bin/stream-host`가 있는 macOS 엔진 패키지가 필요합니다. Electron 패키징 시 실행 파일이 `app.asar.unpacked`에 포함되도록 설정합니다. RTMP(S) 주소의 스트림 키는 메인 프로세스에서 관리합니다.
+Electron 메인 프로세스에서 `@tellus-ai/audio-sdk-desktop/stream`의 `StreamHostProcess`를 사용합니다. `bin/stream-host`를 포함하는 macOS 엔진 v0.5.1 이상이 필요합니다. Electron 패키징 시 실행 파일이 `app.asar.unpacked`에 포함되도록 설정합니다. RTMP(S) 주소의 스트림 키는 메인 프로세스에서 관리합니다.
 
 ```ts
 import { StreamHostProcess } from '@tellus-ai/audio-sdk-desktop/stream';
@@ -371,7 +373,7 @@ capture.setSpeakerMuted(true);  // 다음 청크부터 마이크 소리만 전�
 
 ## 회의 앱 음소거 따라가기
 
-회의실에서 Zoom이나 Google Meet 마이크를 끄고 회의실끼리 이야기하면, 녹음에도 마이크가 빠져야 합니다. `setMeetingSync()`를 켜면 엔진이 회의 앱의 음소거 상태를 읽어 마이크에 그대로 적용합니다. 회의 앱이 기준이므로, 회의 앱이 마이크를 정하는 동안 `setMicMuted()`는 `mic_sync_active`로 거부됩니다.
+`setMeetingSync()`를 켜면 엔진이 회의 앱의 음소거 상태를 읽어 마이크에 적용합니다. 회의 앱이 마이크를 정하는 동안 `setMicMuted()`는 `mic_sync_active`로 거부됩니다.
 
 ```ts
 capture.onMeetingSync((error, event) => {
@@ -379,13 +381,25 @@ capture.onMeetingSync((error, event) => {
   // event.state: 'off' | 'idle' | 'needs_link' | 'synced' | 'lost'
   showMicSyncBadge(event.state, event.reason, event.micMuted);
 });
-capture.setMeetingSync({ mode: 'auto' });                         // Zoom을, Zoom이 회의 중이 아니면 Google Meet을 찾아 따름
-// capture.setMeetingSync({ mode: 'manual', targetAppId: 'zoom' }); // 사용자가 고른 앱('zoom' | 'google_meet')을 따름
-// capture.setMeetingSync({ mode: 'off' });                         // 오프라인 회의, 마이크 수동
+capture.setMeetingSync({ mode: 'auto' });
+// capture.setMeetingSync({ mode: 'manual', targetAppId: 'discord' });
+// capture.setMeetingSync({ mode: 'off' });
 capture.start(onChunk);
 
-const candidates = await getMeetingCandidates(); // 마이크를 쓰는 앱. 동기화할 수 있으면 appId: 'zoom' | 'google_meet'(브라우저)
+const candidates = await getMeetingCandidates(); // 동기화할 수 있는 앱에는 appId가 들어갑니다.
 ```
+
+macOS와 Windows에서 아래 앱을 지원합니다. `auto` 모드는 표 순서대로 활성 회의를 찾고, `manual` 모드는 `targetAppId`에 지정한 앱을 따릅니다.
+
+| 앱 | 앱 ID | 최소 엔진 버전 |
+| --- | --- | --- |
+| Zoom | `zoom` | 0.4.0 |
+| Google Meet | `google_meet` | 0.4.0 |
+| 네이버웍스 | `naver_works` | 0.5.0 |
+| LINE WORKS | `line_works` | 0.5.0 |
+| Discord | `discord` | 0.5.0 |
+| Webex | `webex` | 0.5.0 |
+| Slack 허들 | `slack` | 0.5.0 |
 
 | 상태 | 뜻 | 마이크 |
 | --- | --- | --- |
@@ -395,7 +409,8 @@ const candidates = await getMeetingCandidates(); // 마이크를 쓰는 앱. 동
 | `synced` | 회의 앱 상태를 따르는 중 | 회의 앱이 정함 |
 | `lost` | 동기화 중 상태를 놓침. `unknownGraceMs`(기본 5000) 동안 마지막 값 유지. `reason`은 `needs_link`와 같은 값 | 회의 앱이 정함 |
 
-- macOS·Windows의 Zoom 데스크톱 앱과 브라우저 안의 Google Meet을 지원합니다. Meet은 macOS의 Chrome·Arc·Dia·Edge·Whale·Brave·Safari와 Windows의 Chrome·Edge·Whale·Brave에서 읽습니다.
+- Google Meet은 macOS의 Chrome·Arc·Dia·Edge·Whale·Brave·Safari와 Windows의 Chrome·Edge·Whale·Brave에서 읽습니다.
+- Discord·Webex·Slack 허들은 `lost` 상태의 유예 시간 동안 새 상태를 읽을 때까지 마이크를 음소거합니다. Webex가 컴퓨터 오디오에 연결되지 않은 상태도 `not_joined`로 표시하고 마이크를 음소거합니다.
 - macOS는 앱에 손쉬운 사용 권한이 필요합니다(회의 앱이 아니라 엔진을 실행하는 앱의 권한). Windows는 권한이 필요 없습니다. 그 밖의 플랫폼은 `mode: 'off'`만 받고, 다른 모드는 `meeting_sync_unsupported_platform`으로 거부합니다.
 - 손쉬운 사용 권한은 아래 API로 확인하고 요청합니다. 요청은 사용자 동작에서만 부르고, 결과와 상관없이 확인 API로 다시 확인합니다.
 
@@ -410,4 +425,4 @@ if (accessibility.required && !accessibility.granted) {
 - 녹음 중에만 판단합니다(일시정지 포함). 마이크를 열기 전에 첫 판단을 마치므로, 회의 앱이 음소거면 첫 청크부터 마이크가 빠집니다.
 - 음소거 항목 문구는 회의 앱 UI 언어를 따릅니다(Zoom 메뉴·툴바 항목, Meet 마이크 버튼 설명). 엔진에는 영어·한국어 문구가 들어 있고, 다른 언어는 `labels`로 더합니다. 더한 문구는 모든 회의 앱에 적용됩니다. 읽은 문구는 `event.controlTitle`로 확인합니다.
 - `onMeetingSync()`는 한 번 등록하면 같은 캡처 인스턴스의 `stop()`/`start()` 뒤에도 유지됩니다. 설정(`setMeetingSync`)도 같은 인스턴스 안에서 유지되지만, 새 캡처 인스턴스에는 다시 적용해야 합니다.
-- 엔진 `0.4.0`부터 지원합니다. 그보다 오래된 엔진에서는 `meeting_sync_unsupported` 오류를 던집니다. 손쉬운 사용 확인은 `accessibility_permission_unsupported` 오류를 던지고, 요청은 `{ opened: false, error }`를 돌려줍니다.
+- 엔진 `0.4.0` 이전 버전에서 회의 앱 연동을 요청하면 `meeting_sync_unsupported` 오류가 발생합니다. 손쉬운 사용 확인은 `accessibility_permission_unsupported` 오류를 던지고, 요청은 `{ opened: false, error }`를 돌려줍니다.
