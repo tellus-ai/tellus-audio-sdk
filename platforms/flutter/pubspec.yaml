@@ -1,6 +1,6 @@
 name: tellus_audio_sdk
 description: Tellus Audio SDK for Flutter. Microphone capture, denoise and Opus encoding run in the Tellus native engine.
-version: 0.4.0
+version: 0.3.17
 publish_to: none
 repository: https://github.com/tellus-ai/tellus-audio-sdk
 
