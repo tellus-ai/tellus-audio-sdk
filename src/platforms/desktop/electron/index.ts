@@ -299,8 +299,13 @@ export interface MicActiveApp {
   bundleId?: string;
 }
 
-/** The Zoom desktop app, or Google Meet in a browser. */
-export type MeetingAppId = 'zoom' | 'google_meet';
+/** Meeting app ID exposed by the SDK for manual microphone sync. */
+export type MeetingAppId =
+  | 'zoom'
+  | 'google_meet'
+  | 'discord'
+  | 'webex'
+  | 'slack';
 export type MeetingSyncMode = 'off' | 'auto' | 'manual';
 export type MeetingSyncStateName = 'off' | 'idle' | 'needs_link' | 'synced' | 'lost';
 export type MeetingSyncReason =
