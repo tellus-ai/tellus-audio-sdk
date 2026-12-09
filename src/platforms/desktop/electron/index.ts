@@ -299,12 +299,10 @@ export interface MicActiveApp {
   bundleId?: string;
 }
 
-/** App ID reported by the native engine and accepted for manual meeting sync. */
+/** Meeting app ID exposed by the SDK for manual microphone sync. */
 export type MeetingAppId =
   | 'zoom'
   | 'google_meet'
-  | 'naver_works'
-  | 'line_works'
   | 'discord'
   | 'webex'
   | 'slack';

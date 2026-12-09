@@ -93,8 +93,6 @@ async function createEngine(micDeviceId: string, systemAudioDeviceId: string) {
 
 macOS와 Windows에서 엔진 v0.5.0 이상을 사용합니다. 장치 목록과 권한 상태는 카메라를 열지 않고 조회할 수 있습니다. 사용자가 접근을 요청하면 `requestInitialCameraPermissionOpen()` 또는 `requestCameraPermission()`을 호출한 뒤 `checkCameraCapturePermissionInfo().granted`를 다시 확인합니다. 권한 요청의 `opened`는 창을 열었는지 알려 줍니다.
 
-macOS에서는 배포용 앱의 `Info.plist`에 `NSCameraUsageDescription`을 설정합니다. Hardened Runtime으로 서명할 때는 앱과 카메라를 여는 실행 파일에 `com.apple.security.device.camera` entitlement를 추가합니다. 녹화는 `screen-capture`, 실시간 더빙 송출은 `stream-host`가 카메라를 엽니다.
-
 ```ts
 import {
   ScreenCaptureProcess, checkCameraCapturePermissionInfo, listCameraDevices,
@@ -128,7 +126,7 @@ try {
 
 ## 실시간 더빙 송출
 
-Electron 메인 프로세스에서 `@tellus-ai/audio-sdk-desktop/stream`의 `StreamHostProcess`를 사용합니다. `bin/stream-host`를 포함하는 macOS 엔진 v0.5.1 이상이 필요합니다. Electron 패키징 시 실행 파일이 `app.asar.unpacked`에 포함되도록 설정합니다. RTMP(S) 주소의 스트림 키는 메인 프로세스에서 관리합니다.
+Electron 메인 프로세스에서 `@tellus-ai/audio-sdk-desktop/stream`의 `StreamHostProcess`를 사용합니다. `bin/stream-host`가 있는 macOS 엔진 패키지가 필요합니다. Electron 패키징 시 실행 파일이 `app.asar.unpacked`에 포함되도록 설정합니다. RTMP(S) 주소의 스트림 키는 메인 프로세스에서 관리합니다.
 
 ```ts
 import { StreamHostProcess } from '@tellus-ai/audio-sdk-desktop/stream';
@@ -389,14 +387,12 @@ capture.start(onChunk);
 const candidates = await getMeetingCandidates(); // 동기화할 수 있는 앱에는 appId가 들어갑니다.
 ```
 
-macOS와 Windows에서 아래 앱을 지원합니다. `auto` 모드는 표 순서대로 활성 회의를 찾고, `manual` 모드는 `targetAppId`에 지정한 앱을 따릅니다.
+macOS와 Windows의 `manual` 모드에서는 아래 앱을 `targetAppId`에 지정할 수 있습니다. `auto` 모드에서는 엔진이 활성 회의를 찾습니다.
 
 | 앱 | 앱 ID | 최소 엔진 버전 |
 | --- | --- | --- |
 | Zoom | `zoom` | 0.4.0 |
 | Google Meet | `google_meet` | 0.4.0 |
-| 네이버웍스 | `naver_works` | 0.5.0 |
-| LINE WORKS | `line_works` | 0.5.0 |
 | Discord | `discord` | 0.5.0 |
 | Webex | `webex` | 0.5.0 |
 | Slack 허들 | `slack` | 0.5.0 |
