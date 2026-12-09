@@ -39,7 +39,7 @@ function installerFixture(t, { corrupt = false, denied = false, baseUrl = 'https
   const asset = manifest.assets[key];
   const content = path.join(root, 'content');
   fs.mkdirSync(content);
-  const payloadFiles = platform ? platformFiles[platform] : ['installed.txt'];
+  const payloadFiles = platform ? platformFiles[platform] : ['installed.txt', ...(asset.requiredFiles || [])];
   for (const file of payloadFiles.filter((file) => file !== missingFile)) {
     fs.mkdirSync(path.dirname(path.join(content, file)), { recursive: true });
     fs.writeFileSync(path.join(content, file), 'verified native archive');
@@ -114,8 +114,8 @@ test('installs the pinned CloudFront artifact through dedicated bearer tokens wi
   const { root, installBinary, requests, asset } = installerFixture(t);
   await installBinary();
   const serviceRequests = requests.filter(({ url }) => new URL(url).hostname === 'speech.example.test');
-  const releaseUrl = 'https://speech.example.test/v1/audio-artifacts/engine/0.4.17';
-  const archive = `tellus-audio-engine-v0.4.17-${asset.platform}.tar.gz`;
+  const releaseUrl = 'https://speech.example.test/v1/audio-artifacts/engine/0.5.1';
+  const archive = `tellus-audio-engine-v0.5.1-${asset.platform}.tar.gz`;
   assert.deepEqual(serviceRequests.map(({ url }) => url), [
     `${releaseUrl}/${archive}.sha256/token`,
     `${releaseUrl}/${archive}/token`,
@@ -267,3 +267,8 @@ for (const platform of ['ios', 'android']) {
     assert.equal(requests.length, 6);
   });
 }
+
+test('macOS rejects a stream-enabled release archive without stream-host', { skip: process.platform !== 'darwin' }, async t => {
+  const { installBinary } = installerFixture(t, { missingFile: 'bin/stream-host', packagePlatform: 'desktop' });
+  await assert.rejects(installBinary(), /missing required files: bin\/stream-host/);
+});

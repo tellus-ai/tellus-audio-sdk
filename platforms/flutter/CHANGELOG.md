@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- Uses engine 0.5.1.
+
 ## 0.3.17
 
 - Uses engine 0.4.17. The Flutter plugin API is unchanged.
