@@ -137,5 +137,19 @@ test('macOS resolves the installed stream host from Electron ASAR unpacked asset
   f.files.add(host);
   assert.equal(f.runtime.resolveStreamHostExecutable(), host);
   assert.equal(f.loads.length, 0);
-  assert.throws(() => fixture().runtime.resolveStreamHostExecutable(), /supported on macOS/);
+  assert.throws(() => fixture({ platform: 'linux' }).runtime.resolveStreamHostExecutable(), /supported on macOS and Windows/);
+});
+
+test('Windows resolves the installed stream host from Electron ASAR unpacked assets', () => {
+  const packageRoot = 'C:\\Tellus\\app.asar\\node_modules\\audio-sdk';
+  const assetRoot = path.win32.join(packageRoot.replace('app.asar', 'app.asar.unpacked'), 'vendor', 'win32-x64-msvc');
+  const f = fixture({ platform: 'win32', packageRoot, assetRoot });
+  const host = f.paths.join(assetRoot, 'bin', 'stream-host.exe');
+  assert.throws(() => f.runtime.resolveStreamHostExecutable(), /stream host executable unavailable/);
+  // The extensionless macOS name is not a Windows stream host.
+  f.files.add(f.paths.join(assetRoot, 'bin', 'stream-host'));
+  assert.throws(() => f.runtime.resolveStreamHostExecutable(), /stream host executable unavailable/);
+  f.files.add(host);
+  assert.equal(f.runtime.resolveStreamHostExecutable(), host);
+  assert.equal(f.loads.length, 0);
 });
