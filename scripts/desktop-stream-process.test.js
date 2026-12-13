@@ -29,6 +29,7 @@ function fixture(t, version = 1) {
   fs.writeFileSync(fixtureScript, `
     const send = value => console.log(JSON.stringify(value));
     send({ hello: { protocolVersion: ${version} } });
+    let syncOffsetMs = 0;
     require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
       const { id, command } = JSON.parse(line);
       const reply = result => send({ response: { id, result } });
@@ -40,7 +41,11 @@ function fixture(t, version = 1) {
           if (command.camera.deviceId !== 'camera-id') process.exit(2);
           ok(); break;
         case 'get_clock': ok({ monotonicNow: '9007199254740993' }); break;
-        case 'get_status': ok({ session: 'running', outputs: [] }); break;
+        case 'get_status': ok({ session: 'running', outputs: [], syncOffsetMs }); break;
+        case 'set_sync_offset':
+          if (!Number.isInteger(command.offsetMs)) process.exit(2);
+          syncOffsetMs = command.offsetMs;
+          ok(); break;
         case 'open_dub_link': ok({ port: Number(process.env.SDK_TEST_DUB_PORT), token: '1'.repeat(64) }); break;
         case 'add_output':
           if (command.url !== 'rtmp://localhost/live/test-key') process.exit(2);
@@ -78,7 +83,9 @@ test('stream export controls the host and sends PCM over its authenticated socke
   await host.start();
   const sourceStartNs = await host.getClock();
   assert.equal(sourceStartNs, 9007199254740993n);
-  assert.deepEqual(await host.getStatus(), { session: 'running', outputs: [] });
+  assert.deepEqual(await host.getStatus(), { session: 'running', outputs: [], syncOffsetMs: 0 });
+  await host.setSyncOffset(-120);
+  assert.deepEqual(await host.getStatus(), { session: 'running', outputs: [], syncOffsetMs: -120 });
   await assert.rejects(
     host.addOutput({ outputId: 'en', language: 'en', url: 'rtmp://localhost/live/test-key', delayMs: 1000 }),
     { name: 'StreamHostError', code: 'invalid_url', message: 'publish URL is invalid' },

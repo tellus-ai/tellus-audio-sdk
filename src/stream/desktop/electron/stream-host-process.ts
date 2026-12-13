@@ -91,9 +91,14 @@ export class StreamHostProcess {
   async addOutput(config: StreamOutputConfig): Promise<void> { await this.#request('add_output', config); }
   async removeOutput(outputId: string): Promise<void> { await this.#request('remove_output', { outputId }); }
   async getStatus(): Promise<StreamStatus> {
-    const { session, outputs } = await this.#request<StreamStatus>('get_status');
-    return { session, outputs };
+    const { session, outputs, syncOffsetMs } = await this.#request<StreamStatus>('get_status');
+    return { session, outputs, syncOffsetMs };
   }
+  /**
+   * Places dub segments `offsetMs` later (negative: earlier) for every output, from the next segment on.
+   * Use it to match a device's camera latency the engine cannot measure. Integer in -1000..1000.
+   */
+  async setSyncOffset(offsetMs: number): Promise<void> { await this.#request('set_sync_offset', { offsetMs }); }
   async getClock(): Promise<bigint> {
     const { monotonicNow } = await this.#request<{ monotonicNow: string }>('get_clock');
     if (typeof monotonicNow !== 'string' || !/^\d+$/.test(monotonicNow)) {
