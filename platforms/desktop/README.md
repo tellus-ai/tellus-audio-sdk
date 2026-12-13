@@ -157,7 +157,7 @@ try {
 
 `sourceStartNs`는 원본 발화가 시작된 시각을 엔진의 단조 시계 기준으로 나타낸 `bigint`입니다. 앱의 시계가 다르면 `getClock()` 요청 전후의 앱 시각과 엔진 시각으로 기준을 맞춥니다. `seq`는 출력별로 엄격히 증가하는 `bigint`입니다. `sendDubSegment`는 PCM을 로컬 연결에 쓴 뒤 반환합니다. 예약 오류와 늦은 구간은 `onEvent`로 받습니다. 출력은 세션당 최대 다섯 개이고, `stop()`은 출력을 모두 제거합니다. 재시작 전 같은 출력을 다시 추가합니다.
 
-영상과 더빙의 싱크는 기기마다 다릅니다. 엔진은 Windows에서 영상 시각을 카메라 드라이버의 촬영 시각으로 맞추지만, 그 전의 카메라 안쪽 지연은 알 수 없습니다. 앱의 조절 화면에서 `setSyncOffset(offsetMs)`로 맞춥니다. 양수면 더빙을 늦게, 음수면 이르게 놓으며(-1000..1000 ms), 송출 중에도 바꿀 수 있고 다음 더빙 구간부터 모든 출력에 적용됩니다. 지금 값은 `getStatus().syncOffsetMs`입니다. 진단용으로 `onEvent`가 약 1초마다 `video_timing`(카메라 → 엔진 → 인코더 구간별 지연과 보정량)과 출력별 `stats.dubLatencyMs`(가장 늦게 도착한 더빙 구간의 지연)를 보냅니다. 이 기능이 없는 구형 `stream-host`는 `setSyncOffset`을 `unsupported_command` 오류로 거부하고, `syncOffsetMs`는 `undefined`입니다.
+영상과 더빙의 싱크는 기기마다 다릅니다. 카메라 안쪽 지연(노출·처리)은 엔진이 알 수 없으므로 앱의 조절 화면에서 `setSyncOffset(offsetMs)`로 맞춥니다. 양수면 더빙을 늦게, 음수면 이르게 놓으며(-1000..1000 ms), 송출 중에도 바꿀 수 있고 다음 더빙 구간부터 모든 출력에 적용됩니다. 지금 값은 `getStatus().syncOffsetMs`입니다. 진단용으로 `onEvent`가 약 1초마다 `video_timing`(카메라 → 엔진 → 인코더 구간별 지연과 보정량)과 출력별 `stats.dubLatencyMs`(가장 늦게 도착한 더빙 구간의 지연)를 보냅니다. 이 기능이 없는 구형 `stream-host`는 `setSyncOffset`을 `unsupported_command` 오류로 거부하고, `syncOffsetMs`는 `undefined`입니다.
 
 ## DSP mixed 오디오를 포함한 MP4
 
