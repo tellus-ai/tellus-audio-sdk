@@ -29,6 +29,8 @@ export interface StreamStatus {
     state: StreamOutputState;
     delayMs: number;
   }[];
+  /** Current dubbing offset in milliseconds. Engines before 0.5.2 omit this field. */
+  syncOffsetMs?: number;
 }
 
 export interface StreamDubSegment {
@@ -53,9 +55,21 @@ export interface StreamStats {
   audioFramesSent: number;
   lateSegments: number;
   pushedMs: number;
+  /** Largest arrival latency in this stats interval, measured from the original speech start. */
+  dubLatencyMs?: number;
   queueMs: number;
   queueBytes: number;
   reconnects: number;
+}
+
+export interface StreamVideoTiming {
+  type: 'video_timing';
+  /** Newly encoded camera frames with a capture timestamp in this interval. */
+  cameraFrames: number;
+  captureToArrivalMs?: number;
+  arrivalToSlotMs?: number;
+  slotToEncodedMs: number;
+  correctionMs: number;
 }
 
 export interface StreamErrorInfo { code: string; message: string }
@@ -64,6 +78,7 @@ export type StreamEvent =
   | { type: 'session_state'; state: StreamSessionState; error?: StreamErrorInfo }
   | { type: 'output_state'; outputId: string; state: StreamOutputState; detail?: string }
   | StreamStats
+  | StreamVideoTiming
   | { type: 'late_segment'; outputId: string; seq: number; lateByMs: number }
   | ({ type: 'error'; outputId?: string; seq?: number } & StreamErrorInfo)
   | { type: 'log'; level: 'info' | 'warn' | 'error'; message: string }

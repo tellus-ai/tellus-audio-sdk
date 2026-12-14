@@ -126,7 +126,7 @@ try {
 
 ## 실시간 더빙 송출
 
-Electron 메인 프로세스에서 `@tellus-ai/audio-sdk-desktop/stream`의 `StreamHostProcess`를 사용합니다. `bin/stream-host`가 있는 macOS 엔진 패키지가 필요합니다. Electron 패키징 시 실행 파일이 `app.asar.unpacked`에 포함되도록 설정합니다. RTMP(S) 주소의 스트림 키는 메인 프로세스에서 관리합니다.
+Electron 메인 프로세스에서 `@tellus-ai/audio-sdk-desktop/stream`의 `StreamHostProcess`를 사용합니다. 엔진 v0.5.2는 macOS의 `bin/stream-host`와 Windows의 `bin/stream-host.exe`를 제공합니다. Electron 패키징 시 실행 파일이 `app.asar.unpacked`에 포함되도록 설정합니다. RTMP(S) 주소의 스트림 키는 메인 프로세스에서 관리합니다.
 
 ```ts
 import { StreamHostProcess } from '@tellus-ai/audio-sdk-desktop/stream';
@@ -156,6 +156,10 @@ try {
 ```
 
 `sourceStartNs`는 원본 발화가 시작된 시각을 엔진의 단조 시계 기준으로 나타낸 `bigint`입니다. 앱의 시계가 다르면 `getClock()` 요청 전후의 앱 시각과 엔진 시각으로 기준을 맞춥니다. `seq`는 출력별로 엄격히 증가하는 `bigint`입니다. `sendDubSegment`는 PCM을 로컬 연결에 쓴 뒤 반환합니다. 예약 오류와 늦은 구간은 `onEvent`로 받습니다. 출력은 세션당 최대 다섯 개이고, `stop()`은 출력을 모두 제거합니다. 재시작 전 같은 출력을 다시 추가합니다.
+
+엔진 v0.5.2부터 세션을 만든 뒤 `setSyncOffset(offsetMs)`로 다음 더빙 구간부터 모든 출력에 적용할 싱크 오프셋을 정할 수 있습니다. 범위는 −1000~1000ms의 정수입니다. 양수는 더빙을 늦추고 음수는 앞당깁니다. 현재 값은 `getStatus().syncOffsetMs`로 읽습니다.
+
+`onEvent`의 `video_timing`으로 카메라 촬영부터 인코딩까지의 구간별 지연과 보정량을 받을 수 있습니다. `stats.dubLatencyMs`는 해당 통계 구간에서 받은 더빙 중 가장 큰 도착 지연입니다. [엔진 송출 프로토콜](https://github.com/tellus-ai/Tellus-audio-engine/blob/v0.5.2/docs/stream-host-protocol.md)
 
 ## DSP mixed 오디오를 포함한 MP4
 
