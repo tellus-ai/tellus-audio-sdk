@@ -114,8 +114,8 @@ test('installs the pinned CloudFront artifact through dedicated bearer tokens wi
   const { root, installBinary, requests, asset } = installerFixture(t);
   await installBinary();
   const serviceRequests = requests.filter(({ url }) => new URL(url).hostname === 'speech.example.test');
-  const releaseUrl = 'https://speech.example.test/v1/audio-artifacts/engine/0.5.1';
-  const archive = `tellus-audio-engine-v0.5.1-${asset.platform}.tar.gz`;
+  const releaseUrl = 'https://speech.example.test/v1/audio-artifacts/engine/0.5.2';
+  const archive = `tellus-audio-engine-v0.5.2-${asset.platform}.tar.gz`;
   assert.deepEqual(serviceRequests.map(({ url }) => url), [
     `${releaseUrl}/${archive}.sha256/token`,
     `${releaseUrl}/${archive}/token`,
@@ -268,7 +268,10 @@ for (const platform of ['ios', 'android']) {
   });
 }
 
-test('macOS rejects a stream-enabled release archive without stream-host', { skip: process.platform !== 'darwin' }, async t => {
-  const { installBinary } = installerFixture(t, { missingFile: 'bin/stream-host', packagePlatform: 'desktop' });
-  await assert.rejects(installBinary(), /missing required files: bin\/stream-host/);
-});
+for (const [platform, executable] of [['darwin', 'stream-host'], ['win32', 'stream-host.exe']]) {
+  const missingFile = `bin/${executable}`;
+  test(`${platform} rejects a stream-enabled release archive without ${executable}`, { skip: process.platform !== platform }, async t => {
+    const { installBinary } = installerFixture(t, { missingFile, packagePlatform: 'desktop' });
+    await assert.rejects(installBinary(), error => error.message.includes(`missing required files: ${missingFile}`));
+  });
+}
