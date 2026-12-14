@@ -19,7 +19,7 @@ const SHUTDOWN_TIMEOUT_MS = 4000;
 
 type Reply = { status: 'ok' } | { status: 'error'; error: StreamErrorInfo };
 type Envelope = {
-  hello?: { protocolVersion?: number };
+  hello?: { protocolVersion?: number; capabilities?: { commands?: string[] } };
   response?: { id: string; result: Reply };
   event?: Exclude<StreamEvent, { type: 'process_exited' }>;
 };
@@ -44,6 +44,7 @@ export class StreamHostProcess {
   #closed = false;
   #closing = false;
   #connected = false;
+  #supportsSyncOffset = false;
   #dubSocket?: Socket;
   #openingDub?: Promise<Socket>;
 
@@ -62,7 +63,7 @@ export class StreamHostProcess {
     createInterface({ input: child.stdout }).on('line', line => this.#receive(line));
   }
 
-  /** Finds the installed macOS stream host and checks its protocol version. */
+  /** Finds the installed desktop stream host and checks its protocol version. */
   static async launch(options: StreamHostLaunchOptions = {}): Promise<StreamHostProcess> {
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 0x7fffffff) {
@@ -90,9 +91,19 @@ export class StreamHostProcess {
   async stop(): Promise<void> { await this.#request('stop'); }
   async addOutput(config: StreamOutputConfig): Promise<void> { await this.#request('add_output', config); }
   async removeOutput(outputId: string): Promise<void> { await this.#request('remove_output', { outputId }); }
+  /** Sets the session's dubbing offset for newly scheduled segments across all outputs. */
+  async setSyncOffset(offsetMs: number): Promise<void> {
+    if (!Number.isInteger(offsetMs) || offsetMs < -1000 || offsetMs > 1000) {
+      throw new StreamHostError('invalid_request', 'stream sync offset must be an integer from -1000 to 1000 ms');
+    }
+    if (!this.#supportsSyncOffset) {
+      throw new StreamHostError('unsupported_command', 'stream sync offset requires engine 0.5.2 or later');
+    }
+    await this.#request('set_sync_offset', { offsetMs });
+  }
   async getStatus(): Promise<StreamStatus> {
-    const { session, outputs } = await this.#request<StreamStatus>('get_status');
-    return { session, outputs };
+    const { session, outputs, syncOffsetMs } = await this.#request<StreamStatus>('get_status');
+    return typeof syncOffsetMs === 'number' ? { session, outputs, syncOffsetMs } : { session, outputs };
   }
   async getClock(): Promise<bigint> {
     const { monotonicNow } = await this.#request<{ monotonicNow: string }>('get_clock');
@@ -172,6 +183,8 @@ export class StreamHostProcess {
       if (envelope?.hello?.protocolVersion !== STREAM_HOST_PROTOCOL_VERSION) {
         return this.#terminate('stream host protocol version is unsupported');
       }
+      const commands = envelope.hello.capabilities?.commands;
+      this.#supportsSyncOffset = Array.isArray(commands) && commands.includes('set_sync_offset');
       this.#connected = true;
       this.#readyResolve();
     } else if (envelope?.response) {

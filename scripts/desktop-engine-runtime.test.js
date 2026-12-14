@@ -128,14 +128,23 @@ test('screen executable resolver honors Electron ASAR unpacked vendor root',()=>
   assert.equal(f.runtime.resolveScreenCaptureExecutable(),executable);
 });
 
-test('macOS resolves the installed stream host from Electron ASAR unpacked assets', () => {
-  const packageRoot = '/Tellus/app.asar/node_modules/audio-sdk';
-  const assetRoot = path.posix.join(packageRoot.replace('app.asar', 'app.asar.unpacked'), 'vendor', 'darwin-universal');
-  const f = fixture({ platform: 'darwin', packageRoot, assetRoot });
-  const host = f.paths.join(assetRoot, 'bin', 'stream-host');
-  assert.throws(() => f.runtime.resolveStreamHostExecutable(), /stream host executable unavailable/);
-  f.files.add(host);
-  assert.equal(f.runtime.resolveStreamHostExecutable(), host);
-  assert.equal(f.loads.length, 0);
-  assert.throws(() => fixture().runtime.resolveStreamHostExecutable(), /supported on macOS/);
+for (const [platform, vendor, executable] of [
+  ['darwin', 'darwin-universal', 'stream-host'],
+  ['win32', 'win32-x64-msvc', 'stream-host.exe'],
+]) {
+  test(`${platform} resolves the installed stream host from Electron ASAR unpacked assets`, () => {
+    const paths = platform === 'win32' ? path.win32 : path.posix;
+    const packageRoot = paths.resolve(platform === 'win32' ? 'C:\\Tellus' : '/Tellus', 'app.asar', 'node_modules', 'audio-sdk');
+    const assetRoot = paths.join(packageRoot.replace('app.asar', 'app.asar.unpacked'), 'vendor', vendor);
+    const f = fixture({ platform, packageRoot, assetRoot });
+    const host = paths.join(assetRoot, 'bin', executable);
+    assert.throws(() => f.runtime.resolveStreamHostExecutable(), /stream host executable unavailable/);
+    f.files.add(host);
+    assert.equal(f.runtime.resolveStreamHostExecutable(), host);
+    assert.equal(f.loads.length, 0);
+  });
+}
+
+test('Linux rejects stream host resolution', () => {
+  assert.throws(() => fixture({ platform: 'linux' }).runtime.resolveStreamHostExecutable(), /supported on macOS and Windows/);
 });

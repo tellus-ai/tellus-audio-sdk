@@ -11,7 +11,7 @@ const pkg = require('../platforms/desktop/package.json');
 const { StreamHostError, StreamHostProcess, STREAM_HOST_PROTOCOL_VERSION } =
   require(path.join(__dirname, '../platforms/desktop', pkg.exports['./stream'].default));
 
-function fixture(t, version = 1) {
+function fixture(t, version = 1, syncOffset = false) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sdk-stream-'));
   const fixtureScript = path.join(root, 'host.cjs');
   const spawn = childProcess.spawn;
@@ -28,7 +28,10 @@ function fixture(t, version = 1) {
   });
   fs.writeFileSync(fixtureScript, `
     const send = value => console.log(JSON.stringify(value));
-    send({ hello: { protocolVersion: ${version} } });
+    const supportsSyncOffset = ${syncOffset};
+    send({ hello: { protocolVersion: ${version},
+      capabilities: { commands: supportsSyncOffset ? ['set_sync_offset'] : ['get_status'] } } });
+    let offsetMs = 0;
     require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
       const { id, command } = JSON.parse(line);
       const reply = result => send({ response: { id, result } });
@@ -40,7 +43,17 @@ function fixture(t, version = 1) {
           if (command.camera.deviceId !== 'camera-id') process.exit(2);
           ok(); break;
         case 'get_clock': ok({ monotonicNow: '9007199254740993' }); break;
-        case 'get_status': ok({ session: 'running', outputs: [] }); break;
+        case 'get_status':
+          ok({ session: 'running', outputs: [], ...(supportsSyncOffset ? { syncOffsetMs: offsetMs } : {}) }); break;
+        case 'set_sync_offset':
+          if (!supportsSyncOffset || command.offsetMs !== -125) process.exit(2);
+          offsetMs = command.offsetMs;
+          send({ event: { type: 'video_timing', cameraFrames: 28, captureToArrivalMs: 34,
+            arrivalToSlotMs: 22, slotToEncodedMs: 8, correctionMs: 57 } });
+          send({ event: { type: 'stats', outputId: 'en', bitrateBps: 1, videoFramesSent: 2,
+            videoFramesDropped: 0, audioFramesSent: 5, lateSegments: 0, pushedMs: 0,
+            dubLatencyMs: 34, queueMs: 1, queueBytes: 2, reconnects: 0 } });
+          ok(); break;
         case 'open_dub_link': ok({ port: Number(process.env.SDK_TEST_DUB_PORT), token: '1'.repeat(64) }); break;
         case 'add_output':
           if (command.url !== 'rtmp://localhost/live/test-key') process.exit(2);
@@ -79,6 +92,7 @@ test('stream export controls the host and sends PCM over its authenticated socke
   const sourceStartNs = await host.getClock();
   assert.equal(sourceStartNs, 9007199254740993n);
   assert.deepEqual(await host.getStatus(), { session: 'running', outputs: [] });
+  await assert.rejects(host.setSyncOffset(100), { code: 'unsupported_command' });
   await assert.rejects(
     host.addOutput({ outputId: 'en', language: 'en', url: 'rtmp://localhost/live/test-key', delayMs: 1000 }),
     { name: 'StreamHostError', code: 'invalid_url', message: 'publish URL is invalid' },
@@ -114,6 +128,28 @@ test('stream export controls the host and sends PCM over its authenticated socke
   ]);
   unsubscribe();
   await assert.rejects(host.start(), { code: 'process_unavailable' });
+});
+
+test('stream export sets the dubbing offset and exposes video timing and dubbing latency', async t => {
+  const host = await StreamHostProcess.launch({ executablePath: fixture(t, 1, true), timeoutMs: 5000 });
+  t.after(() => host.shutdown());
+  const events = [];
+  const unsubscribe = host.onEvent(event => events.push(event));
+  t.after(unsubscribe);
+  assert.deepEqual(await host.getStatus(), { session: 'running', outputs: [], syncOffsetMs: 0 });
+  for (const invalid of [-1001, 1001, 0.5, Infinity, NaN]) {
+    await assert.rejects(host.setSyncOffset(invalid), { code: 'invalid_request' });
+  }
+  await host.setSyncOffset(-125);
+  assert.deepEqual(await host.getStatus(), { session: 'running', outputs: [], syncOffsetMs: -125 });
+  assert.deepEqual(events, [
+    { type: 'video_timing', cameraFrames: 28, captureToArrivalMs: 34,
+      arrivalToSlotMs: 22, slotToEncodedMs: 8, correctionMs: 57 },
+    { type: 'stats', outputId: 'en', bitrateBps: 1, videoFramesSent: 2,
+      videoFramesDropped: 0, audioFramesSent: 5, lateSegments: 0, pushedMs: 0,
+      dubLatencyMs: 34, queueMs: 1, queueBytes: 2, reconnects: 0 },
+  ]);
+  await host.shutdown();
 });
 
 test('stream launch rejects an incompatible hello and terminates the process', async t => {

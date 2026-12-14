@@ -166,10 +166,11 @@ export function resolveScreenCaptureExecutable(): string {
   return found;
 }
 
-/** Finds the stream host in the installed macOS engine kit. */
+/** Finds the stream host in the installed desktop engine kit. */
 export function resolveStreamHostExecutable(): string {
-  if (platform !== 'darwin') throw new Error('live dubbing streams are supported on macOS');
-  const found = findExistingPath([join('bin', 'stream-host')]);
+  if (platform !== 'darwin' && platform !== 'win32') throw new Error('live dubbing streams are supported on macOS and Windows');
+  const executable = join('bin', platform === 'win32' ? 'stream-host.exe' : 'stream-host');
+  const found = findExistingPath([executable]);
   if (!found) throw new Error('stream host executable unavailable: install a streaming-enabled native engine');
   return found;
 }
