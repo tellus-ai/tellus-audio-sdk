@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.3
+
+- Uses engine 0.5.3 for iOS and Android.
+
 ## 0.4.2
 
 - Uses engine 0.5.2 for iOS and Android.
