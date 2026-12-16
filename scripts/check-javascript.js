@@ -6,7 +6,7 @@ function check(directory) {
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
     const filename = path.join(directory, entry.name);
     if (entry.isDirectory()) check(filename);
-    else if (entry.name.endsWith('.js')) execFileSync(process.execPath, ['--check', filename], { stdio: 'inherit' });
+    else if (/\.m?js$/.test(entry.name)) execFileSync(process.execPath, ['--check', filename], { stdio: 'inherit' });
   }
 }
 for (const platform of ['desktop', 'web', 'mobile']) {

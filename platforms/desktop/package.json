@@ -1,6 +1,6 @@
 {
   "name": "@tellus-ai/audio-sdk-desktop",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Tellus Audio SDK for desktop",
   "tellusPlatform": "desktop",
   "main": "runtime/platforms/desktop/electron/index.js",
@@ -10,6 +10,11 @@
       "types": "./runtime/platforms/desktop/electron/index.d.ts",
       "default": "./runtime/platforms/desktop/electron/index.js"
     },
+    "./renderer": {
+      "types": "./runtime/platforms/desktop/electron/renderer.d.mts",
+      "default": "./runtime/platforms/desktop/electron/renderer.mjs"
+    },
+    "./microphone-worklet.js": "./runtime/platforms/desktop/electron/microphone-worklet.js",
     "./authorization": {
       "types": "./runtime/bindings/typescript/authorization/realtime.d.ts",
       "default": "./runtime/bindings/typescript/authorization/realtime.js"

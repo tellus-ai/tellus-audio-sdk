@@ -10,6 +10,10 @@ export type { AudioDeviceSource, AudioDeviceInfo, AudioDeviceStatus, AudioDevice
 import type { SpeechDetectionEvent } from '../../../bindings/typescript/speech-detection.js';
 export type { SpeechDetectionEvent } from '../../../bindings/typescript/speech-detection.js';
 
+import { MicrophoneFallbackController, validateMicrophoneFallbackConfig, type BrowserMicrophoneDriver } from './microphone-fallback.js';
+import type { BrowserMicrophoneError } from './renderer-contracts.js';
+export type { BrowserMicrophoneDriver } from './microphone-fallback.js';
+export type { BrowserMicrophoneError, BrowserMicrophoneFrame, BrowserMicrophoneRequest } from './renderer-contracts.js';
 import { prepareEngineRuntime } from './runtime/engine-runtime.js';
 import { waitForCaptureTransition } from './capture-transition.js';
 import type { EngineAuthorizationRequest, EngineAuthorizationStatus } from '../../../bindings/typescript/authorization/contracts.js';
@@ -60,6 +64,7 @@ export interface AudioCaptureConfig {
    * changes in the OS during capture is kept.
    */
   micInputVolume?: MicInputVolume;
+  enableMicrophoneFallback?: boolean;
   autoGainControl?: AutoGainControlConfig;
   /** Includes synchronized PCM16 raw frames in chunk.rawAudio. */
   enableRawAudio?: boolean;
@@ -226,6 +231,11 @@ export interface RecordingBufferBatch {
 export interface CaptureStatus {
   engineVersion: string;
   deviceStatus?: AudioDeviceStatus[];
+  microphoneBackend?: 'native' | 'browser_pending' | 'browser' | 'stopped';
+  microphoneInputGeneration?: number;
+  microphoneFallbackReason?: string;
+  microphoneLastInputAt?: number;
+  browserMicrophoneDroppedSamples?: number;
   state: string;
   micThreadAlive: boolean;
   speakerThreadAlive: boolean;
@@ -287,7 +297,14 @@ export interface CaptureStatus {
 }
 
 export interface CaptureError {
+  engineVersion?: string;
+  operation?: string;
+  retryAttempt?: number;
+  retryDelayMs?: number;
   deviceStatus?: AudioDeviceStatus;
+  code?: string;
+  stage?: 'capture' | 'model' | 'processing' | 'encoding' | 'authorization';
+  inputGeneration?: number;
   source: string;
   message: string;
   recoverable: boolean;
@@ -863,10 +880,14 @@ function validateMicInputVolume(volume: unknown): MicInputVolume {
 export class AudioCapture {
   #native: any;
   #transition = 0;
+  #fallback?: MicrophoneFallbackController;
+  #errorCallback?: ErrorCallback;
+  #fallbackErrorCallback?: ErrorCallback;
   // The engine releases the sync callback on stop, so it is kept here to register again before the next start.
   #meetingSyncCallback?: MeetingSyncCallback;
 
   constructor(config?: AudioCaptureConfig | null) {
+    validateMicrophoneFallbackConfig(config);
     validateDeviceSelection(config);
     if (config?.micInputVolume !== undefined) validateMicInputVolume(config.micInputVolume);
     const gain = gainConfig(config ?? {});
@@ -888,6 +909,37 @@ export class AudioCapture {
         typeof this.#native.getStatus().deliveryQueueCapacityBytes !== 'number') {
       throw new Error('delivery_buffer_unsupported: install a native engine with configurable delivery retention');
     }
+    if (config?.enableMicrophoneFallback) {
+      if (typeof this.#native.prepareBrowserMicrophone !== 'function' ||
+          typeof this.#native.pushBrowserMicrophonePcm !== 'function') {
+        throw new Error('microphone_fallback_unsupported: install a browser-input-enabled native engine');
+      }
+      this.#fallback = new MicrophoneFallbackController(this.#native,
+        (error, captureError) => this.#errorCallback?.(error, captureError));
+      this.#fallbackErrorCallback = AudioCapture.#createFallbackErrorCallback(new WeakRef(this));
+      this.#native.onError(this.#fallbackErrorCallback);
+    }
+  }
+
+  static #createFallbackErrorCallback(reference: WeakRef<AudioCapture>): ErrorCallback {
+    return (error, captureError) => {
+      const capture = reference.deref();
+      if (capture) capture.#fallback?.handleError(error, captureError);
+    };
+  }
+
+  setMicrophoneFallbackDriver(driver: BrowserMicrophoneDriver): void {
+    if (!this.#fallback) throw new Error('microphone_fallback_disabled: enable microphone fallback in capture configuration');
+    this.#fallback.setDriver(driver);
+  }
+
+  pushBrowserMicrophonePcm(samples: Float32Array, sampleRate: number, timestampMs: number, inputGeneration: number): boolean {
+    if (!this.#fallback?.acceptsGeneration(inputGeneration)) return false;
+    return this.#native.pushBrowserMicrophonePcm(samples, sampleRate, timestampMs, inputGeneration);
+  }
+
+  reportBrowserMicrophoneError(error: BrowserMicrophoneError): void {
+    this.#fallback?.reportBrowserError(error);
   }
 
   #requireAuthorizationSupport(): void {
@@ -916,6 +968,8 @@ export class AudioCapture {
 
   invalidateAuthorization(): void {
     this.#requireAuthorizationSupport();
+    this.#transition++;
+    this.#fallback?.cancel();
     this.#native.invalidateAuthorization();
   }
 
@@ -1156,13 +1210,18 @@ export class AudioCapture {
   }
 
   onError(callback: ErrorCallback): void {
-    this.#native.onError(callback);
+    if (this.#fallback) this.#errorCallback = callback;
+    else this.#native.onError(callback);
   }
 
   start(callback: AudioChunkCallback): void {
     if (this.#meetingSyncCallback) this.#native.onMeetingSync(this.#meetingSyncCallback);
-    try { this.#native.start(callback); }
-    catch (error) {
+    this.#transition++;
+    if (this.#fallback) this.#native.onError(this.#fallbackErrorCallback);
+    try {
+      if (this.#fallback) this.#fallback.start(callback);
+      else this.#native.start(callback);
+    } catch (error) {
       const status = this.#native.getStatus().deviceStatus?.find((status: AudioDeviceStatus) =>
         status.code !== 'ready' && status.code !== 'pending');
       if (error instanceof Error && status) Object.assign(error, { deviceStatus: status });
@@ -1172,16 +1231,19 @@ export class AudioCapture {
 
   pause(): void {
     this.#native.pause();
+    this.#fallback?.pause();
     this.#transition++;
   }
 
   resume(): void {
     this.#native.resume();
     this.#transition++;
+    this.#fallback?.resume();
   }
 
   /** Resolve after native inputs close and retained DSP/codec tails are enqueued. */
   async pauseAndDrain(): Promise<void> {
+    if (this.#fallback) throw new Error('capture_drain_requires_native_input');
     this.pause();
     const transition = this.#transition;
     await waitForCaptureTransition(() => this.getState(), 'paused',
@@ -1190,6 +1252,7 @@ export class AudioCapture {
 
   /** Resolve after enabled native sources have supplied fresh PCM. */
   async resumeWhenReady(): Promise<void> {
+    if (this.#fallback) throw new Error('capture_drain_requires_native_input');
     this.resume();
     const transition = this.#transition;
     await waitForCaptureTransition(() => this.getState(), 'recording',
@@ -1198,6 +1261,7 @@ export class AudioCapture {
 
   stop(): void {
     this.#transition++;
+    this.#fallback?.cancel();
     this.#native.stop();
   }
 
@@ -1418,8 +1482,12 @@ export const isBuiltInSpeaker: () => boolean = nativeIsBuiltInSpeaker;
 export const init: (
   config?: AudioCaptureConfig | null,
   options?: AudioEngineInitOptions | null,
-) => AudioEngineInitStatus = (config, options) => normalizeInitStatus(nativeInit({ ...config, ...gainConfig(config ?? {}) }, options));
+) => AudioEngineInitStatus = (config, options) => {
+  validateMicrophoneFallbackConfig(config);
+  return normalizeInitStatus(nativeInit({ ...config, ...gainConfig(config ?? {}) }, options));
+};
 export const preloadModels: (config?: AudioCaptureConfig | null) => AudioEngineModelsPreloadStatus = (config) => {
+  validateMicrophoneFallbackConfig(config);
   config = { ...config, ...gainConfig(config ?? {}) };
   const nativePreloadModels = nativeBinding.preloadModels;
   if (typeof nativePreloadModels === 'function') {
