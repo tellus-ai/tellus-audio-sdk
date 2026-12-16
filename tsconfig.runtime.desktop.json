@@ -1,7 +1,11 @@
 {
   "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2020", "ES2021.WeakRef", "DOM", "DOM.Iterable"]
+  },
   "include": [
     "src/platforms/desktop/electron/**/*.ts",
+    "src/platforms/desktop/electron/renderer.mts",
     "src/bindings/typescript/**/*.ts",
     "src/screen/client/**/*.ts",
     "src/screen/desktop/electron/**/*.ts",

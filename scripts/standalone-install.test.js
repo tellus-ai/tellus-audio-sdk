@@ -74,6 +74,23 @@ for (const platform of ['desktop', 'web', 'mobile']) {
       };
       onSpeech(new Error('speech_detection_preempted_by_capture'));
       ${platform === 'desktop' ? `
+        import { BrowserMicrophoneCapture } from '${packageName}/renderer';
+        import type { BrowserMicrophoneDriver, BrowserMicrophoneFrame } from '${packageName}';
+        const browser = new BrowserMicrophoneCapture({ workletUrl: '/microphone-worklet.js' });
+        const fallback: AudioCaptureConfig = { enableMicrophoneFallback: true, transport: { codec: 'opus' } };
+        function connect(capture: AudioCapture) {
+          const driver: BrowserMicrophoneDriver = {
+            start: request => browser.start(request, {
+              pushPcm: async (frame: BrowserMicrophoneFrame) => capture.pushBrowserMicrophonePcm(
+                frame.samples, frame.sampleRate, frame.timestampMs, frame.inputGeneration),
+              onError: error => capture.reportBrowserMicrophoneError(error),
+            }),
+            stop: () => browser.stop(),
+          };
+          capture.setMicrophoneFallbackDriver(driver);
+          return capture.getStatus().microphoneInputGeneration;
+        }
+        void fallback; void connect;
         const detector = new SpeechDetector();
         try {
           const started: void = detector.start(onSpeech, 'input-id');
@@ -118,6 +135,19 @@ for (const platform of ['desktop', 'web', 'mobile']) {
     assert.equal(typed.status, 0, typed.stdout + typed.stderr);
     assert.ok(!fs.existsSync(path.join(installed, 'src')));
     assert.ok(!fs.existsSync(path.join(temporary, 'Tellus-audio-engine')));
+
+    if (platform === 'desktop') {
+      const renderer = spawnSync(process.execPath, ['--input-type=module', '-e', `
+        import assert from 'node:assert/strict';
+        import { createRequire } from 'node:module';
+        import { BrowserMicrophoneCapture } from '${packageName}/renderer';
+        const require = createRequire(import.meta.url);
+        const workletUrl = require.resolve('${packageName}/microphone-worklet.js');
+        await new BrowserMicrophoneCapture({ workletUrl }).stop();
+        assert.ok(workletUrl.endsWith('microphone-worklet.js'));
+      `], { cwd: temporary, encoding: 'utf8' });
+      assert.equal(renderer.status, 0, renderer.stdout + renderer.stderr);
+    }
 
     await t.test(`${platform} runtime package root`, native => {
       if (platform === 'desktop' && !fs.existsSync(path.join(installed, 'vendor'))) {

@@ -89,6 +89,46 @@ async function createEngine(micDeviceId: string, systemAudioDeviceId: string) {
 
 `speakerEnabled`와 `systemAudioDeviceId`는 시스템 소리 녹음 대상입니다. SDK 재생 출력 선택은 Desktop에서 지원하지 않습니다. Windows는 CPAL 출력 ID, macOS는 14.2+ CoreAudio Tap 출력 UID, Linux는 PulseAudio sink ID를 사용합니다. Linux의 ALSA 기본 경로 alias와 macOS ScreenCaptureKit의 명시 출력 선택은 `unsupported`로 거부합니다. OS 입력 볼륨은 유지하며 게인은 해당 캡처의 처리된 신호에만 적용합니다.
 
+## Electron에서 브라우저 마이크로 전환
+
+기본값은 꺼짐입니다. 기본 마이크만 Opus로 캡처할 때 `enableMicrophoneFallback: true`를 지정하면 엔진이 입력 장치를 열지 못하거나 PCM 수신이 끊겼을 때 렌더러의 마이크로 한 번 전환할 수 있습니다. 마이크 권한 거부, 엔진 승인 만료, 모델 오류로는 전환하지 않습니다. 네이티브 `micDeviceId` 지정, 시스템 오디오 캡처, 녹화용 오디오 소스, `pauseAndDrain()`과 `resumeWhenReady()`는 이 모드와 함께 쓸 수 없습니다.
+
+메인 프로세스에서 캡처를 시작하기 전에 앱의 IPC로 렌더러를 제어할 드라이버를 등록합니다. 아래 `bridge`는 앱에서 구현합니다. `start`는 첫 PCM을 엔진이 수락했을 때, `stop`은 렌더러 리소스 해제 후에 완료돼야 합니다.
+
+```ts
+import { AudioEngine } from '@tellus-ai/audio-sdk-desktop';
+import type { BrowserMicrophoneDriver, BrowserMicrophoneFrame } from '@tellus-ai/audio-sdk-desktop';
+
+async function prepareCapture(bridge: BrowserMicrophoneDriver) {
+  const engine = await AudioEngine.init({
+    micEnabled: true, speakerEnabled: false, transport: { codec: 'opus' },
+    enableMicrophoneFallback: true,
+  });
+  const capture = engine.createCapture();
+  capture.setMicrophoneFallbackDriver(bridge);
+  const pushPcm = (frame: BrowserMicrophoneFrame) => capture.pushBrowserMicrophonePcm(
+    frame.samples, frame.sampleRate, frame.timestampMs, frame.inputGeneration,
+  );
+  return { capture, pushPcm };
+}
+```
+
+기존 서버 승인 절차를 완료한 후 `capture.start()`를 호출합니다. 메인 프로세스에서 IPC 발신 창과 최상위 프레임, 캡처 세션을 검증한 뒤 PCM은 위의 `pushPcm`으로, 오류는 `capture.reportBrowserMicrophoneError(error)`로 전달하세요. `getStatus()`의 `microphoneBackend`, `microphoneFallbackReason`, `microphoneInputGeneration`으로 전환 상태를 확인할 수 있습니다. 일시정지나 종료 후 이전 세대에서 늦게 도착한 PCM은 `false`로 거부합니다.
+
+렌더러에서는 별도 ESM을 가져옵니다. 패키징할 때 `require.resolve('@tellus-ai/audio-sdk-desktop/microphone-worklet.js')`로 찾은 파일을 앱의 정적 리소스로 복사합니다. `workletUrl`에는 해당 파일을 렌더러에서 불러올 수 있는 URL을 지정하세요.
+
+```ts
+import { BrowserMicrophoneCapture } from '@tellus-ai/audio-sdk-desktop/renderer';
+import type { BrowserMicrophoneRequest, BrowserMicrophoneSink } from '@tellus-ai/audio-sdk-desktop/renderer';
+
+const browser = new BrowserMicrophoneCapture({ workletUrl: '/audio/microphone-worklet.js' });
+export const start = (request: BrowserMicrophoneRequest, sink: BrowserMicrophoneSink) =>
+  browser.start(request, sink);
+export const stop = () => browser.stop();
+```
+
+앱의 preload를 통해 `sink.pushPcm`은 메인 프로세스의 수락 여부를 반환하고 `sink.onError`는 오류를 전달해야 합니다. 브라우저 마이크 권한은 전환 요청을 받은 신뢰할 수 있는 창에만 허용하세요. [엔진의 Electron 연동 예제](https://github.com/tellus-ai/Tellus-audio-engine/blob/v0.5.3/docs/desktop-api.md)
+
 ## 카메라 녹화
 
 macOS와 Windows에서 엔진 v0.5.0 이상을 사용합니다. 장치 목록과 권한 상태는 카메라를 열지 않고 조회할 수 있습니다. 사용자가 접근을 요청하면 `requestInitialCameraPermissionOpen()` 또는 `requestCameraPermission()`을 호출한 뒤 `checkCameraCapturePermissionInfo().granted`를 다시 확인합니다. 권한 요청의 `opened`는 창을 열었는지 알려 줍니다.
