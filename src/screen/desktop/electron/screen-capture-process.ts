@@ -16,6 +16,7 @@ import type {
 
 export { SCREEN_CAPTURE_PROTOCOL_VERSION } from '../../client/screen-capture-client.js';
 export type * from '../../client/types.js';
+export * from './screen-image-process.js';
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 

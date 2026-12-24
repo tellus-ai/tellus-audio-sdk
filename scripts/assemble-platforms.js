@@ -34,7 +34,7 @@ for (const platform of ['desktop', 'web', 'mobile']) {
   if (platform === 'desktop') {
     const worklet = 'platforms/desktop/electron/microphone-worklet.js';
     fs.copyFileSync(path.join(root, 'src', worklet), path.join(runtime, worklet));
-    for (const entry of ['screen/client/types', 'screen/client/screen-capture-client', 'screen/desktop/electron/screen-capture-process']) {
+    for (const entry of ['screen/client/types', 'screen/client/screen-capture-client', 'screen/desktop/electron/screen-capture-process', 'screen/desktop/electron/screen-image-process']) {
       for (const extension of ['js', 'd.ts']) {
         if (!fs.existsSync(path.join(runtime, `${entry}.${extension}`))) throw new Error(`SDK screen runtime is missing ${entry}.${extension}`);
       }

@@ -1,4 +1,6 @@
 export { ScreenCaptureProcess, SCREEN_CAPTURE_PROTOCOL_VERSION } from '../../../screen/desktop/electron/screen-capture-process.js';
+export { ScreenImageProcess } from '../../../screen/desktop/electron/screen-image-process.js';
+export type { ScreenImage, ScreenImagesConfig, ScreenImageLaunchOptions } from '../../../screen/desktop/electron/screen-image-process.js';
 export * from '../../../stream/desktop/electron/stream-host-process.js';
 export type { ScreenCaptureStartConfig, ScreenCaptureLaunchOptions, ScreenCaptureEvent, RecordingAudioCapture, RecordingAudioSource } from '../../../screen/desktop/electron/screen-capture-process.js';
 export type { CaptureResult as ScreenCaptureResult, CaptureError as ScreenCaptureError, SessionConfig as ScreenSessionConfig, RecordingOutput, RecordingAudioMetadata, SessionSnapshot, CaptureCapabilities, SourceRequest, OutputTarget } from '../../../screen/client/types.js';
