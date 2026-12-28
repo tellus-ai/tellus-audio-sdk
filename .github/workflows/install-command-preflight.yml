@@ -34,3 +34,30 @@ jobs:
 
       - name: Verify installers and platform packages
         run: npm run verify:pre-commit
+
+  tauri:
+    name: Tauri crate (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-latest
+          - windows-latest
+    defaults:
+      run:
+        working-directory: platforms/tauri
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # rustup installs the version in rust-toolchain.toml on the first call.
+      - name: Check the format
+        run: cargo fmt --check
+
+      - name: Lint
+        run: cargo clippy --locked --all-targets --all-features -- -D warnings
+
+      - name: Test
+        run: cargo test --locked --all-features

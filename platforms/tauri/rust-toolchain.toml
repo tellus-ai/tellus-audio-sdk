@@ -1,0 +1,5 @@
+# Used by this folder's own checks. An app that depends on the crate builds it with the app's toolchain.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
+profile = "minimal"
