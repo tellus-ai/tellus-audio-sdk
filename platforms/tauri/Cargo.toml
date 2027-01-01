@@ -1,7 +1,7 @@
 [package]
 name = "tellus-audio-sdk"
 # The same version as release-assets.json; a test compares them.
-version = "0.4.3"
+version = "0.4.4"
 edition = "2024"
 description = "Tellus Audio SDK for Tauri and other Rust desktop apps"
 license = "MIT"

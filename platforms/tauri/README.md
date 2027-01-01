@@ -6,7 +6,7 @@
 |---|---|---|
 | Microphone and speaker sound, live | `AudioCapture` | 0.5.3 |
 | Screen or camera recording to MP4, with sound for the screen | `ScreenRecorder` | 0.5.3 |
-| The live screen as JPEG images | `ImageStream` | newer than 0.5.3 |
+| The live screen as JPEG images | `ImageStream` | 0.5.4 |
 
 The crate is not on crates.io. Apps use it as a git dependency on this repository.
 
