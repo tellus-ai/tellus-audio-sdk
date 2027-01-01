@@ -127,7 +127,7 @@ export const start = (request: BrowserMicrophoneRequest, sink: BrowserMicrophone
 export const stop = () => browser.stop();
 ```
 
-앱의 preload를 통해 `sink.pushPcm`은 메인 프로세스의 수락 여부를 반환하고 `sink.onError`는 오류를 전달해야 합니다. 브라우저 마이크 권한은 전환 요청을 받은 신뢰할 수 있는 창에만 허용하세요. [엔진의 Electron 연동 예제](https://github.com/tellus-ai/Tellus-audio-engine/blob/v0.5.3/docs/desktop-api.md)
+앱의 preload를 통해 `sink.pushPcm`은 메인 프로세스의 수락 여부를 반환하고 `sink.onError`는 오류를 전달해야 합니다. 브라우저 마이크 권한은 전환 요청을 받은 신뢰할 수 있는 창에만 허용하세요. [엔진의 Electron 연동 예제](https://github.com/tellus-ai/Tellus-audio-engine/blob/v0.5.4/docs/desktop-api.md)
 
 ## 카메라 녹화
 
@@ -166,7 +166,7 @@ try {
 
 ## 실시간 더빙 송출
 
-Electron 메인 프로세스에서 `@tellus-ai/audio-sdk-desktop/stream`의 `StreamHostProcess`를 사용합니다. 엔진 v0.5.3은 macOS의 `bin/stream-host`와 Windows의 `bin/stream-host.exe`를 제공합니다. Electron 패키징 시 실행 파일이 `app.asar.unpacked`에 포함되도록 설정합니다. RTMP(S) 주소의 스트림 키는 메인 프로세스에서 관리합니다.
+Electron 메인 프로세스에서 `@tellus-ai/audio-sdk-desktop/stream`의 `StreamHostProcess`를 사용합니다. 엔진 v0.5.4는 macOS의 `bin/stream-host`와 Windows의 `bin/stream-host.exe`를 제공합니다. Electron 패키징 시 실행 파일이 `app.asar.unpacked`에 포함되도록 설정합니다. RTMP(S) 주소의 스트림 키는 메인 프로세스에서 관리합니다.
 
 ```ts
 import { StreamHostProcess } from '@tellus-ai/audio-sdk-desktop/stream';
@@ -199,11 +199,11 @@ try {
 
 엔진 v0.5.2부터 세션을 만든 뒤 `setSyncOffset(offsetMs)`로 다음 더빙 구간부터 모든 출력에 적용할 싱크 오프셋을 정할 수 있습니다. 범위는 −1000~1000ms의 정수입니다. 양수는 더빙을 늦추고 음수는 앞당깁니다. 현재 값은 `getStatus().syncOffsetMs`로 읽습니다.
 
-`onEvent`의 `video_timing`으로 카메라 촬영부터 인코딩까지의 구간별 지연과 보정량을 받을 수 있습니다. `stats.dubLatencyMs`는 해당 통계 구간에서 받은 더빙 중 가장 큰 도착 지연입니다. [엔진 송출 프로토콜](https://github.com/tellus-ai/Tellus-audio-engine/blob/v0.5.3/docs/stream-host-protocol.md)
+`onEvent`의 `video_timing`으로 카메라 촬영부터 인코딩까지의 구간별 지연과 보정량을 받을 수 있습니다. `stats.dubLatencyMs`는 해당 통계 구간에서 받은 더빙 중 가장 큰 도착 지연입니다. [엔진 송출 프로토콜](https://github.com/tellus-ai/Tellus-audio-engine/blob/v0.5.4/docs/stream-host-protocol.md)
 
 ## 실시간 화면 이미지
 
-macOS와 Windows에서 디스플레이 화면을 JPEG로 계속 받습니다. 화면을 AI 모델에 보내는 용도이며 파일을 만들지 않습니다. 이 기능을 포함한 엔진이 필요하고, 엔진 v0.5.3 이하에서는 `launch`가 `process_unavailable`을 돌려줍니다. macOS는 앱에 화면 기록 권한이 필요합니다.
+macOS와 Windows에서 디스플레이 화면을 JPEG로 계속 받습니다. 화면을 AI 모델에 보내는 용도이며 파일을 만들지 않습니다. 엔진 v0.5.4 이상이 필요하며, v0.5.3 이하에서는 `launch`가 `process_unavailable`을 돌려줍니다. macOS는 앱에 화면 기록 권한이 필요합니다.
 
 ```ts
 import { ScreenImageProcess } from '@tellus-ai/audio-sdk-desktop';
