@@ -5,6 +5,7 @@
 | 대상 | 설치 패키지 | 문서 |
 | --- | --- | --- |
 | Electron | `@tellus-ai/audio-sdk-desktop` | [Desktop](platforms/desktop/README.md) |
+| Tauri 등 Rust 데스크톱 앱 (macOS, Windows) | `tellus-audio-sdk` (Cargo git dependency) | [Tauri](platforms/tauri/README.md) |
 | 브라우저 | `@tellus-ai/audio-sdk-web` | [Web](platforms/web/README.md) |
 | React Native·Expo 개발 앱 | `@tellus-ai/audio-sdk-mobile` | [Mobile](platforms/mobile/README.md) |
 | Flutter (iOS, Android) | `tellus_audio_sdk` (git dependency) | [Flutter](platforms/flutter/README.md) |
@@ -12,6 +13,8 @@
 각 플랫폼의 `package.json`은 자신의 실행 파일과 의존성만 배포합니다. 기존 단일 패키지의 `/browser`·`/react-native` 진입점은 각 플랫폼 패키지의 기본 진입점으로 이동했습니다. 승인 API는 모든 패키지의 `/authorization`으로 제공합니다. Expo plugin 이름은 `@tellus-ai/audio-sdk-mobile`입니다.
 
 The Flutter plugin is not published to npm or pub.dev. Apps add it as a git dependency on this repository (`url: https://github.com/tellus-ai/tellus-audio-sdk`, `ref: v<version>`, `path: platforms/flutter`), run `flutter pub get`, and install the engine with `dart run tellus_audio_sdk:install`. Building the SDK and Node.js are not needed. See the [Flutter README](platforms/flutter/README.md#install).
+
+Tauri용 Rust 크레이트도 npm이나 crates.io에 배포하지 않고 이 저장소를 Cargo git 의존성으로 씁니다. 앱과 설치 모두 Node.js가 필요 없습니다. SDK 버전을 올릴 때 `platforms/tauri/Cargo.toml`의 버전도 함께 올립니다.
 
 ## 설치
 
