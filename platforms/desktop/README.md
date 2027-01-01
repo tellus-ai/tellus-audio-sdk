@@ -201,6 +201,34 @@ try {
 
 `onEvent`의 `video_timing`으로 카메라 촬영부터 인코딩까지의 구간별 지연과 보정량을 받을 수 있습니다. `stats.dubLatencyMs`는 해당 통계 구간에서 받은 더빙 중 가장 큰 도착 지연입니다. [엔진 송출 프로토콜](https://github.com/tellus-ai/Tellus-audio-engine/blob/v0.5.3/docs/stream-host-protocol.md)
 
+## 실시간 화면 이미지
+
+macOS와 Windows에서 디스플레이 화면을 JPEG로 계속 받습니다. 화면을 AI 모델에 보내는 용도이며 파일을 만들지 않습니다. 이 기능을 포함한 엔진이 필요하고, 엔진 v0.5.3 이하에서는 `launch`가 `process_unavailable`을 돌려줍니다. macOS는 앱에 화면 기록 권한이 필요합니다.
+
+```ts
+import { ScreenImageProcess } from '@tellus-ai/audio-sdk-desktop';
+import type { ScreenImage } from '@tellus-ai/audio-sdk-desktop';
+
+let latest: ScreenImage | undefined;
+const launched = await ScreenImageProcess.launch({
+  source: { type: 'display_at', point: { x: 100, y: 100 } },
+  maxLongEdge: 1920,
+  frameRate: 10,
+  jpegQuality: 80,
+  captureCursor: true,
+  onImage: image => { latest = image; },
+  onEnd: error => console.error('화면 캡처 종료', error.code, error.detail),
+});
+if (!launched.ok) throw new Error(launched.error.detail);
+// 모델에 보낼 때 latest.jpeg(Buffer)를 씁니다.
+await launched.value.stop();
+```
+
+- 화면이 바뀔 때만 `onImage`를 부릅니다. `frameRate`는 초당 최대 장수입니다.
+- 앱이 느리면 엔진이 밀린 화면을 버리고 최신 화면을 보냅니다. 앱도 마지막 한 장만 보관하는 것을 권장합니다.
+- 디스플레이 분리 등으로 멈추면 `onEnd`를 한 번 부르고 끝납니다. Windows는 화면 잠금, UAC 창, 해상도 변경 때도 끝날 수 있습니다. 계속 받으려면 앱이 간격을 두고 다시 `launch`합니다.
+- 녹화(`ScreenCaptureProcess`)와 별개의 프로세스입니다. `@tellus-ai/audio-sdk-desktop/screen`에서도 가져올 수 있습니다.
+
 ## DSP mixed 오디오를 포함한 MP4
 
 macOS·Windows에서 `ScreenCaptureProcess`를 desktop 진입점 또는 `@tellus-ai/audio-sdk-desktop/screen`으로 가져옵니다. 이 API를 포함한 native kit가 필요하며, 구형 실행 파일이나 오디오 기능이 없는 엔진은 요청을 명시적으로 거부합니다.
