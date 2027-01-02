@@ -1574,6 +1574,9 @@ const ARCH_NAMES: Partial<Record<string, string>> = { arm64: 'aarch64', x64: 'x8
  */
 export function identifyClient(socket: IdentifyClientSocket, options: IdentifyClientOptions = {}): void {
   // A socket that has closed in the meantime never opens again, so nothing is sent on it.
-  void readHardware(osPlatform()).then(hardware =>
-    sendClientIdentity(socket, { os: OS_NAMES[osPlatform()], arch: ARCH_NAMES[osArch()], ...hardware }, options));
+  void readHardware(osPlatform()).then(hardware => sendClientIdentity(
+    socket, { os: OS_NAMES[osPlatform()], arch: ARCH_NAMES[osArch()], ...hardware }, options,
+    // The running engine tells its own version. An object that is not an AudioCapture only tells its features.
+    options.capture instanceof AudioCapture ? () => (options.capture as AudioCapture).getStatus().engineVersion : undefined,
+  ));
 }

@@ -10,11 +10,11 @@ const hardwarePath = path.resolve(__dirname, '../platforms/desktop/runtime/platf
 const wrapperPath = path.resolve(__dirname, '../platforms/desktop/runtime/platforms/desktop/electron/index.js');
 const HARDWARE = { serial_number: 'TEST-0001', hardware_uuid: '00112233-4455-6677-8899-AABBCCDDEE0F', manufacturer: 'Apple', model: 'Mac15,6' };
 
-function wrapper({ platform = 'darwin', arch = 'arm64', hardware = Promise.resolve(HARDWARE) } = {}) {
+function wrapper({ platform = 'darwin', arch = 'arm64', hardware = Promise.resolve(HARDWARE), engineVersion = nativeEngineVersion } = {}) {
   const exports = {};
   class NativeAudioCapture {
     constructor(config) { this.denoiseActive = config.denoiseEnabled ?? true; }
-    getStatus() { return { denoiseActive: this.denoiseActive }; }
+    getStatus() { return { engineVersion, denoiseActive: this.denoiseActive }; }
     async setDenoiseEnabled(enabled) { this.denoiseActive = enabled; }
     setVadEnabled() {}
   }
@@ -59,6 +59,14 @@ test('desktop identifies itself once when the socket opens, without authorizatio
     end_user: { subject: 'user-1', display_name: 'Kim' },
     engine: { version: nativeEngineVersion, features: ['denoise', 'vad', 'aec'] },
   }]);
+});
+
+test('desktop sends the version the running engine reports, not the pinned one', async () => {
+  const { AudioCapture, identifyClient } = wrapper({ engineVersion: '9.8.7' });
+  const connection = socket(1);
+  identifyClient(connection, { capture: new AudioCapture() });
+  await settled();
+  assert.deepEqual(connection.sent[0].engine, { version: '9.8.7', features: ['denoise'] });
 });
 
 test('a desktop app without the engine still sends the OS and the architecture when no hardware value was read', async () => {

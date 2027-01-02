@@ -35,6 +35,7 @@ export function sendClientIdentity(
   socket: IdentifyClientSocket,
   system: { os?: string; arch?: string } & ClientHardware,
   options: IdentifyClientOptions,
+  engineVersion = () => ENGINE_VERSION,
 ): void {
   const send = () => {
     socket.removeEventListener('open', send);
@@ -46,7 +47,7 @@ export function sendClientIdentity(
         app_name: options.appName, app_version: options.appVersion,
       },
       end_user: options.endUser && { subject: options.endUser.subject, display_name: options.endUser.displayName },
-      engine: options.capture && { version: ENGINE_VERSION, features: options.capture.getEngineFeatures() },
+      engine: options.capture && { version: engineVersion(), features: options.capture.getEngineFeatures() },
     }));
   };
   if (socket.readyState === 1) send();
