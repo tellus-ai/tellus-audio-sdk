@@ -26,6 +26,20 @@ async fn devices_are_listed_and_sound_starts_without_a_permit() {
     capture.stop().await.unwrap();
 }
 
+/// Creating a capture opens no device, so it needs no permission and no permit.
+#[tokio::test]
+#[ignore = "needs an installed engine"]
+async fn the_engine_version_comes_from_the_running_engine() {
+    let config = AudioCaptureConfig::default();
+    let capture = AudioCapture::create(&kit(), &config, |_| {}).await.unwrap();
+    let identity = capture.device_identity();
+    println!("engine {}", identity.engine_version);
+    let release: serde_json::Value =
+        serde_json::from_str(include_str!("../../../release-assets.json")).unwrap();
+    assert!(release["nativeEngineVersion"] == identity.engine_version.as_str());
+    assert_eq!(identity.engine_features, ["denoise"]);
+}
+
 #[tokio::test]
 #[ignore = "needs an installed engine and the screen recording permission"]
 async fn the_screen_is_recorded_without_its_pause() {
