@@ -40,7 +40,7 @@ fn main() {
 
 fn serve(mut handle: impl FnMut(&Value) -> Value) {
     send(
-        &json!({ "hello": { "protocolVersion": 1, "engineVersion": "0.0.0", "capabilities": {} } }),
+        &json!({ "hello": { "protocolVersion": 1, "engineVersion": "1.2.3", "capabilities": {} } }),
     );
     for line in std::io::stdin().lock().lines() {
         let request: Value = serde_json::from_str(&line.unwrap()).unwrap();
@@ -94,9 +94,6 @@ fn audio() {
             json!({ "nativeInstanceId": "instance", "nonce": "nonce", "sequence": sequence })
         }
         "apply_authorization" => json!({ "state": "authorized", "remainingMs": 1000 }),
-        "get_device_identity" => json!({
-            "os": "macos", "arch": "arm64", "engineVersion": "0.4.4", "deviceId": "device-1",
-        }),
         "start" => {
             running.store(true, Ordering::SeqCst);
             let (running, config) = (running.clone(), config.clone());

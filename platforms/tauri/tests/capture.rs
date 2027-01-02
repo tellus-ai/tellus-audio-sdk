@@ -8,9 +8,9 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tellus_audio_sdk::{
     AudioCapture, AudioCaptureConfig, AudioDevice, AudioEvent, AuthorizationRequest,
-    DeviceIdentity, DeviceSource, EngineKit, Error, ImageStream, PauseMode, Permit, PermitIssuer,
-    PixelSize, Result, ScreenEvent, ScreenImagesConfig, ScreenRecorder, ScreenRecordingConfig,
-    SessionState, Source,
+    ClientIdentity, DeviceIdentity, DeviceSource, EndUser, EngineKit, Error, ImageStream,
+    PauseMode, Permit, PermitIssuer, PixelSize, Result, ScreenEvent, ScreenImagesConfig,
+    ScreenRecorder, ScreenRecordingConfig, SessionState, Source, client_identify_message,
 };
 use tempfile::TempDir;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
@@ -130,52 +130,146 @@ async fn capture_starts_without_a_permit() {
     capture.stop().await.unwrap();
 }
 
-/// Issues one permit and records what it was asked, and it wants the engine device identity.
-struct IdentityIssuer {
-    asked: Arc<Mutex<Vec<AuthorizationRequest>>>,
+#[tokio::test]
+async fn the_device_identity_follows_the_configuration_and_later_changes() {
+    let kit = Kit::new();
+    let (microphone, _events) = capture(&kit, AudioCaptureConfig::default()).await;
+    let expected = |features: &[&str]| DeviceIdentity {
+        os: std::env::consts::OS.into(),
+        arch: std::env::consts::ARCH.into(),
+        engine_version: "1.2.3".into(),
+        engine_features: features.iter().map(|feature| (*feature).into()).collect(),
+    };
+    assert_eq!(microphone.device_identity(), expected(&["denoise"]));
+    microphone.set_denoise_enabled(false).await.unwrap();
+    assert_eq!(microphone.device_identity(), expected(&[]));
+    microphone
+        .command(json!({ "type": "set_vad_enabled", "enabled": true }))
+        .await
+        .unwrap();
+    assert_eq!(microphone.device_identity(), expected(&["vad"]));
+
+    let config = AudioCaptureConfig {
+        speaker_enabled: Some(true),
+        vad_enabled: Some(true),
+        ..Default::default()
+    };
+    let (both, _events) = capture(&kit, config).await;
+    assert_eq!(
+        both.device_identity().engine_features,
+        ["denoise", "vad", "aec"]
+    );
+    let config = AudioCaptureConfig {
+        mic_enabled: Some(false),
+        speaker_enabled: Some(true),
+        denoise_enabled: Some(false),
+        ..Default::default()
+    };
+    let (speaker, _events) = capture(&kit, config).await;
+    assert_eq!(speaker.device_identity(), expected(&[]));
+
+    let asked = kit.commands();
+    assert!(
+        asked
+            .iter()
+            .all(|command| command["type"] != "create_authorization_request")
+    );
 }
 
-impl PermitIssuer for IdentityIssuer {
-    fn wants_device_identity(&self) -> bool {
-        true
-    }
-
-    async fn issue(&self, _conversation: &str, request: &AuthorizationRequest) -> Result<Permit> {
-        self.asked.lock().unwrap().push(request.clone());
-        Ok(Permit {
-            token: "permit".into(),
-            renew_after: Duration::from_secs(3600),
-        })
-    }
+#[test]
+fn an_app_without_the_engine_identifies_itself_without_an_engine_block() {
+    let message = client_identify_message(&ClientIdentity::default(), None);
+    let device = json!({ "os": std::env::consts::OS, "arch": std::env::consts::ARCH });
+    assert_eq!(
+        message,
+        json!({ "type": "client.identify", "version": 1, "device": device })
+    );
 }
 
 #[tokio::test]
-async fn the_sdk_attaches_the_engine_device_identity_when_the_issuer_asks() {
+async fn the_identify_message_carries_the_app_the_user_and_the_engine() {
     let kit = Kit::new();
-    let config = AudioCaptureConfig {
-        mic_enabled: Some(true),
-        ..Default::default()
-    };
-    let (capture, _events) = capture(&kit, config).await;
-    let asked = Arc::new(Mutex::new(Vec::new()));
-    capture
-        .authorize(
-            "talk",
-            IdentityIssuer {
-                asked: asked.clone(),
-            },
-        )
-        .await
-        .unwrap();
-    let request = asked.lock().unwrap().first().cloned().unwrap();
-    assert_eq!(
-        request.device,
-        Some(DeviceIdentity {
-            os: "macos".into(),
-            arch: "arm64".into(),
-            engine_version: "0.4.4".into(),
-            device_id: "device-1".into(),
+    let (capture, _events) = capture(&kit, AudioCaptureConfig::default()).await;
+    let client = ClientIdentity {
+        app_name: Some("Notes".into()),
+        app_version: Some("1.0.0".into()),
+        device_id: Some("device-1".into()),
+        end_user: Some(EndUser {
+            subject: Some("user-1".into()),
+            display_name: Some("Kim".into()),
         }),
+    };
+    assert_eq!(
+        client_identify_message(&client, Some(&capture)),
+        json!({
+            "type": "client.identify",
+            "version": 1,
+            "device": {
+                "device_id": "device-1",
+                "os": std::env::consts::OS,
+                "arch": std::env::consts::ARCH,
+                "app_name": "Notes",
+                "app_version": "1.0.0",
+            },
+            "end_user": { "subject": "user-1", "display_name": "Kim" },
+            "engine": { "version": "1.2.3", "features": ["denoise"] },
+        })
+    );
+}
+
+/// Answers one HTTP request with a permit and returns the JSON body of the request.
+#[cfg(feature = "speech-server")]
+fn answer_once(listener: std::net::TcpListener) -> Value {
+    use std::io::{BufRead, BufReader, Read, Write};
+
+    let (mut stream, _) = listener.accept().unwrap();
+    let mut request = BufReader::new(stream.try_clone().unwrap());
+    let mut length = 0;
+    loop {
+        let mut line = String::new();
+        request.read_line(&mut line).unwrap();
+        if line == "\r\n" {
+            break;
+        }
+        if let Some((name, value)) = line.split_once(':')
+            && name.eq_ignore_ascii_case("content-length")
+        {
+            length = value.trim().parse().unwrap();
+        }
+    }
+    let mut body = vec![0; length];
+    request.read_exact(&mut body).unwrap();
+    let reply = json!({ "token": "permit", "renew_after_ms": 60_000 }).to_string();
+    write!(
+        stream,
+        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}",
+        reply.len()
+    )
+    .unwrap();
+    serde_json::from_slice(&body).unwrap()
+}
+
+#[cfg(feature = "speech-server")]
+#[tokio::test]
+async fn the_authorization_request_holds_no_identity() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::task::spawn_blocking(move || answer_once(listener));
+    let request = AuthorizationRequest {
+        native_instance_id: "instance".into(),
+        nonce: "nonce".into(),
+        sequence: 1,
+    };
+    let issuer = tellus_audio_sdk::SpeechServer::new(url, "user-token");
+    let permit = issuer.issue("talk", &request).await.unwrap();
+    assert_eq!(permit.token, "permit");
+    assert_eq!(
+        server.await.unwrap(),
+        json!({
+            "version": 1,
+            "session_id": "talk",
+            "engine": { "native_instance_id": "instance", "nonce": "nonce", "sequence": 1 },
+        })
     );
 }
 

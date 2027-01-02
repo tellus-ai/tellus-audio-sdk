@@ -1,5 +1,6 @@
 //! Microphone and speaker sound through `audio-host`.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -216,6 +217,9 @@ pub struct AudioCapture {
     process: Arc<Process>,
     on_event: OnEvent,
     renewal: Mutex<Option<AbortHandle>>,
+    denoise: AtomicBool,
+    vad: AtomicBool,
+    aec: bool,
 }
 
 impl Drop for AudioCapture {
@@ -261,6 +265,10 @@ impl AudioCapture {
             process: Arc::new(process),
             on_event,
             renewal: Mutex::new(None),
+            denoise: AtomicBool::new(config.denoise_enabled.unwrap_or(true)),
+            vad: AtomicBool::new(config.vad_enabled.unwrap_or(false)),
+            // The engine has no setting for it: it cancels echo when it captures both sources.
+            aec: config.mic_enabled.unwrap_or(true) && config.speaker_enabled.unwrap_or(false),
         })
     }
 
@@ -289,6 +297,25 @@ impl AudioCapture {
         self.stop_renewing();
         *self.renewal.lock().unwrap_or_else(PoisonError::into_inner) = Some(renewal.abort_handle());
         Ok(())
+    }
+
+    /// The computer and the engine behind this capture. It needs no permit and no server.
+    pub fn device_identity(&self) -> DeviceIdentity {
+        let features = [
+            ("denoise", self.denoise.load(Ordering::Relaxed)),
+            ("vad", self.vad.load(Ordering::Relaxed)),
+            ("aec", self.aec),
+        ];
+        DeviceIdentity {
+            os: std::env::consts::OS.into(),
+            arch: std::env::consts::ARCH.into(),
+            engine_version: self.process.engine_version.clone(),
+            engine_features: features
+                .into_iter()
+                .filter(|(_, on)| *on)
+                .map(|(name, _)| name.into())
+                .collect(),
+        }
     }
 
     pub async fn start(&self) -> Result<()> {
@@ -348,7 +375,17 @@ impl AudioCapture {
     /// Sends a command of the audio host protocol that has no method here, for example
     /// `{"type": "get_status"}`, and returns the engine's result.
     pub async fn command(&self, command: Value) -> Result<Value> {
-        self.process.call(command).await
+        let feature = match command["type"].as_str() {
+            Some("set_denoise_enabled") => Some(&self.denoise),
+            Some("set_vad_enabled") => Some(&self.vad),
+            _ => None,
+        };
+        let enabled = command["enabled"] == true;
+        let reply = self.process.call(command).await?;
+        if let Some(feature) = feature {
+            feature.store(enabled, Ordering::Relaxed);
+        }
+        Ok(reply)
     }
 
     async fn run(&self, name: &str) -> Result<()> {
@@ -377,14 +414,7 @@ async fn renew_permit(
     let request = process
         .call(json!({ "type": "create_authorization_request", "conversationId": conversation_id }))
         .await?;
-    let mut request = AuthorizationRequest::deserialize(&request).map_err(Error::protocol)?;
-    // The engine device identity is fetched only when the issuer sends an identity payload.
-    if issuer.wants_device_identity() {
-        let device = process
-            .call(json!({ "type": "get_device_identity" }))
-            .await?;
-        request.device = Some(DeviceIdentity::deserialize(&device).map_err(Error::protocol)?);
-    }
+    let request = AuthorizationRequest::deserialize(&request).map_err(Error::protocol)?;
     let permit = issuer.issue(conversation_id, &request).await?;
     process
         .call(json!({ "type": "apply_authorization", "token": permit.token }))

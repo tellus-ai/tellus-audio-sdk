@@ -69,10 +69,31 @@ capture.start().await?;
 ```
 
 - Authorization is optional. `start` opens the microphone and speaker without a permit. `authorize` is only needed when connecting to a server; it gets a permit and renews it until the capture is dropped. Implement `PermitIssuer` to get permits through your own server. Never put a company API key in an app.
-- To send device and user identity to the server, build the issuer with an identity: `SpeechServer::new(url, token).with_identity(Identity { app_name: Some("MuON".into()), app_version: Some(version), end_user: Some(EndUser { subject, display_name }), server_context: Some(ServerContext { deployment: Deployment::Onprem, server_id }) })`. The SDK fills `device.{os,arch,engine_version,device_id}` from the engine; the app supplies the rest. Identity is optional and only sent when set.
 - `AudioCapture::devices` lists devices without a permit.
 - `AudioCapture::command` sends the other commands of the audio host protocol, such as `get_status` and the `close_talk` settings.
 - The engine turns the microphone's OS input volume up to the maximum while the microphone is open and restores it afterwards. This crate cannot turn that off yet.
+
+### Identify the connection
+
+`client_identify_message` builds the `client.identify` message, which tells the server which app, computer and user a `/v1/audio` connection belongs to. This crate has no WebSocket, so send the message as one text frame on your own socket when it has opened, once for each connection. It needs no permit, and the server does not answer.
+
+```rust,ignore
+use tellus_audio_sdk::{ClientIdentity, EndUser, client_identify_message};
+
+let client = ClientIdentity {
+    app_name: Some("My App".into()),
+    app_version: Some("1.0.0".into()),
+    device_id: Some(device_id), // An ID your app made for this computer.
+    end_user: Some(EndUser { subject: Some(user_id), display_name: Some(user_name) }),
+};
+let message = client_identify_message(&client, Some(&capture));
+socket.send(message.to_string()).await?;
+```
+
+- Every field is optional. The crate fills the OS and the CPU architecture.
+- `device_id` is sent only when the app sets one. The crate neither creates nor stores a device ID.
+- Pass `None` instead of the capture when the app does not use the engine. The message then has no `engine`.
+- `AudioCapture::device_identity` returns the OS, the architecture, the version of the running engine and the features that are on. It needs no permit and no server. `denoise` and `vad` follow the configuration and later `set_denoise_enabled` and `set_vad_enabled` commands. The engine cancels echo when it captures the microphone and the speaker together, so `aec` is on only then.
 
 ### Screen and camera recording
 
