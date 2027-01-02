@@ -18,15 +18,16 @@ if (mode === 'old') { console.error('usage: screen-capture --root <directory>');
 if (mode === 'denied') { send({ type: 'failed', error: { code: 'permission_denied', detail: 'no access' } }); process.exit(1); }
 if (mode !== 'silent') {
   send({ type: 'started', engineVersion: '0.6.0', size: { width: 1920, height: 1080 } });
-  send({ type: 'image', sequence: 0, capturedAt: '9007199254740993', jpeg: Buffer.from(flag + text).toString('base64') });
+  const format = 'jpegQuality' in JSON.parse(text) ? 'jpeg' : 'png';
+  send({ type: 'image', sequence: 0, capturedAt: '9007199254740993', [format]: Buffer.from(flag + text).toString('base64') });
 }
 if (mode === 'lost') { send({ type: 'failed', error: { code: 'source_ended', detail: 'display removed' } }); process.exitCode = 1; }
-else if (mode === 'crash') { process.stdout.write('{"event":{"type":"image","jpeg":"abc'); process.exitCode = 7; }
-else process.stdin.resume().on('end', () => { send({ type: 'image', sequence: 1, capturedAt: '1', jpeg: '' }); process.exit(0); });
+else if (mode === 'crash') { process.stdout.write('{"event":{"type":"image","png":"abc'); process.exitCode = 7; }
+else process.stdin.resume().on('end', () => { send({ type: 'image', sequence: 1, capturedAt: '1', png: '' }); process.exit(0); });
 `);
 test.after(() => fs.rmSync(path.dirname(script), { recursive: true, force: true }));
 
-const config = { source: { type: 'display_at', point: { x: 1, y: 2 } }, maxLongEdge: 1920, frameRate: 10, jpegQuality: 80, captureCursor: true };
+const config = { source: { type: 'display_at', point: { x: 1, y: 2 } }, maxLongEdge: 1920, frameRate: 10, captureCursor: true };
 async function launch(mode, extra = {}) {
   const images = [], ends = [], logs = [];
   let firstImage, ended;
@@ -52,10 +53,20 @@ test('images arrive decoded with the exact config and stop is silent', async () 
   assert.equal(run.images.length, 1);
   assert.equal(run.images[0].sequence, 0);
   assert.equal(run.images[0].capturedAtNs, 9007199254740993n);
-  const sent = run.images[0].jpeg.toString();
+  assert.equal(run.images[0].format, 'png');
+  const sent = run.images[0].data.toString();
   assert.ok(sent.startsWith('--images{'), sent);
   assert.deepEqual(JSON.parse(sent.slice('--images'.length)), config);
   assert.deepEqual(run.ends, []);
+});
+
+test('a quality makes the images JPEG', async () => {
+  const run = await launch('ok', { jpegQuality: 80 });
+  await run.imaged;
+  await run.result.value.stop();
+  assert.equal(run.images[0].format, 'jpeg');
+  const sent = run.images[0].data.toString();
+  assert.deepEqual(JSON.parse(sent.slice('--images'.length)), { ...config, jpegQuality: 80 });
 });
 
 test('an engine failure before the start is the launch error', async () => {

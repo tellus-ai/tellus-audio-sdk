@@ -6,7 +6,7 @@
 |---|---|---|
 | Microphone and speaker sound, live | `AudioCapture` | 0.5.3 |
 | Screen or camera recording to MP4, with sound for the screen | `ScreenRecorder` | 0.5.3 |
-| The live screen as JPEG images | `ImageStream` | 0.5.4 |
+| The live screen as PNG or JPEG images | `ImageStream` | Newer than 0.5.4 for PNG, 0.5.4 for JPEG |
 
 The crate is not on crates.io. Apps use it as a git dependency on this repository.
 
@@ -97,14 +97,16 @@ let config = ScreenImagesConfig {
     source: Source::display_at(0.0, 0.0),
     max_long_edge: Some(1920),
     frame_rate: 10,
-    jpeg_quality: 80,
+    jpeg_quality: None, // PNG
     capture_cursor: true,
 };
 let mut screen = ImageStream::start(&kit, &config).await?;
 while let Ok(image) = screen.next().await {
-    show(image.jpeg);
+    show(image.data);
 }
 ```
+
+`jpeg_quality: None` gives PNG. Engine 0.5.4 refuses it with `invalid_request`. `Some(80)` gives JPEG of that quality, 1 to 100. `image.format` tells which one `image.data` holds.
 
 `next` waits for a change on the screen and returns only the newest image. The stream ends when the display goes away or its resolution changes, and on Windows also at the lock screen or a UAC prompt. Start a new one then.
 

@@ -1,7 +1,7 @@
 //! A stand-in for `audio-host` and `screen-capture` that opens no device. The tests copy it into a kit under both names.
 //!
-//! It appends the commands it receives to `commands.jsonl` next to itself. The microphone `unplug` reports a lost
-//! device after one chunk.
+//! It appends the commands and the images config it receives to `commands.jsonl` next to itself. The microphone
+//! `unplug` reports a lost device after one chunk.
 
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -163,6 +163,7 @@ fn screen(root: &Path) {
 
 /// `frameRate` 1 fails to start, 2 sends images and fails, and the others send images until the input closes.
 fn images(config: &Value) {
+    log(config);
     let failed = |code: &str| {
         send(&json!({ "event": { "type": "failed", "error": { "code": code, "detail": "why" } } }));
         std::process::exit(1);
@@ -173,9 +174,13 @@ fn images(config: &Value) {
     send(&json!({ "event": {
         "type": "started", "engineVersion": "0.0.0", "size": { "width": 1920, "height": 1243 },
     }}));
+    let (format, data) = match config.get("jpegQuality") {
+        None => ("png", "iVBORw0KGgo="),
+        Some(_) => ("jpeg", "/9j/2Q=="),
+    };
     for sequence in 0..3 {
         send(&json!({ "event": {
-            "type": "image", "sequence": sequence, "capturedAt": "299283378182291", "jpeg": "/9j/2Q==",
+            "type": "image", "sequence": sequence, "capturedAt": "299283378182291", format: data,
         }}));
     }
     if config["frameRate"] == 2 {

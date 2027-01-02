@@ -52,25 +52,31 @@ async fn the_screen_is_recorded_without_its_pause() {
 }
 
 #[tokio::test]
-#[ignore = "needs an installed engine newer than 0.5.3 and the screen recording permission"]
-async fn the_screen_arrives_as_jpeg() {
-    let config = ScreenImagesConfig {
-        source: Source::display_at(1.0, 1.0),
-        max_long_edge: Some(1280),
-        frame_rate: 30,
-        jpeg_quality: 80,
-        capture_cursor: true,
-    };
-    let launched = Instant::now();
-    let mut screen = ImageStream::start(&kit(), &config).await.unwrap();
-    let image = screen.next().await.unwrap();
-    println!(
-        "{:?} from engine {}, {} bytes after {:?}",
-        screen.size(),
-        screen.engine_version(),
-        image.jpeg.len(),
-        launched.elapsed()
-    );
-    assert!(image.jpeg.starts_with(&[0xff, 0xd8]) && image.jpeg.ends_with(&[0xff, 0xd9]));
-    assert_eq!(screen.size().width.max(screen.size().height), 1280);
+#[ignore = "needs an installed engine newer than 0.5.4 and the screen recording permission"]
+async fn the_screen_arrives_as_png_or_jpeg() {
+    for (jpeg_quality, start, end) in [
+        (None, &b"\x89PNG\r\n\x1a\n"[..], &b"IEND\xaeB`\x82"[..]),
+        (Some(80), &b"\xff\xd8"[..], &b"\xff\xd9"[..]),
+    ] {
+        let config = ScreenImagesConfig {
+            source: Source::display_at(1.0, 1.0),
+            max_long_edge: Some(1280),
+            frame_rate: 30,
+            jpeg_quality,
+            capture_cursor: true,
+        };
+        let launched = Instant::now();
+        let mut screen = ImageStream::start(&kit(), &config).await.unwrap();
+        let image = screen.next().await.unwrap();
+        println!(
+            "{:?} from engine {}, {} bytes of {:?} after {:?}",
+            screen.size(),
+            screen.engine_version(),
+            image.data.len(),
+            image.format,
+            launched.elapsed()
+        );
+        assert!(image.data.starts_with(start) && image.data.ends_with(end));
+        assert_eq!(screen.size().width.max(screen.size().height), 1280);
+    }
 }

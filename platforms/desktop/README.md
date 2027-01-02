@@ -203,7 +203,7 @@ try {
 
 ## 실시간 화면 이미지
 
-macOS와 Windows에서 디스플레이 화면을 JPEG로 계속 받습니다. 화면을 AI 모델에 보내는 용도이며 파일을 만들지 않습니다. 엔진 v0.5.4 이상이 필요하며, v0.5.3 이하에서는 `launch`가 `process_unavailable`을 돌려줍니다. macOS는 앱에 화면 기록 권한이 필요합니다.
+macOS와 Windows에서 디스플레이 화면을 PNG로 계속 받습니다. 화면을 AI 모델에 보내는 용도이며 파일을 만들지 않습니다. PNG는 v0.5.4보다 새로운 엔진이 필요하며, v0.5.4에서는 `launch`가 `invalid_request`를 돌려줍니다. `jpegQuality`(1~100)를 주면 그 품질의 JPEG로 받으며 엔진 v0.5.4에서도 됩니다. v0.5.3 이하에서는 둘 다 `process_unavailable`을 돌려줍니다. macOS는 앱에 화면 기록 권한이 필요합니다.
 
 ```ts
 import { ScreenImageProcess } from '@tellus-ai/audio-sdk-desktop';
@@ -214,13 +214,12 @@ const launched = await ScreenImageProcess.launch({
   source: { type: 'display_at', point: { x: 100, y: 100 } },
   maxLongEdge: 1920,
   frameRate: 10,
-  jpegQuality: 80,
   captureCursor: true,
   onImage: image => { latest = image; },
   onEnd: error => console.error('화면 캡처 종료', error.code, error.detail),
 });
 if (!launched.ok) throw new Error(launched.error.detail);
-// 모델에 보낼 때 latest.jpeg(Buffer)를 씁니다.
+// 모델에 보낼 때 latest.data(Buffer)와 latest.format('png' 또는 'jpeg')을 씁니다.
 await launched.value.stop();
 ```
 

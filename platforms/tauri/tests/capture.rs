@@ -8,8 +8,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tellus_audio_sdk::{
     AudioCapture, AudioCaptureConfig, AudioDevice, AudioEvent, AuthorizationRequest, DeviceSource,
-    EngineKit, Error, ImageStream, PauseMode, Permit, PermitIssuer, PixelSize, Result, ScreenEvent,
-    ScreenImagesConfig, ScreenRecorder, ScreenRecordingConfig, SessionState, Source,
+    EngineKit, Error, ImageFormat, ImageStream, PauseMode, Permit, PermitIssuer, PixelSize, Result,
+    ScreenEvent, ScreenImagesConfig, ScreenRecorder, ScreenRecordingConfig, SessionState, Source,
 };
 use tempfile::TempDir;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
@@ -248,7 +248,7 @@ fn images(frame_rate: u32) -> ScreenImagesConfig {
         source: Source::display_at(1.0, 1.0),
         max_long_edge: Some(1920),
         frame_rate,
-        jpeg_quality: 80,
+        jpeg_quality: None,
         capture_cursor: true,
     }
 }
@@ -271,10 +271,28 @@ async fn the_newest_image_is_returned_once() {
         }
     });
     let newest = newest.await;
-    assert_eq!(newest.jpeg, [0xff, 0xd8, 0xff, 0xd9]);
+    assert_eq!(newest.format, ImageFormat::Png);
+    assert_eq!(newest.data, b"\x89PNG\r\n\x1a\n");
+    assert_eq!(kit.commands()[0].get("jpegQuality"), None);
     assert_eq!(newest.captured_at, 299_283_378_182_291);
     let again = tokio::time::timeout(Duration::from_millis(100), stream.next());
     assert!(again.await.is_err(), "the same image came twice");
+    drop(stream);
+    soon(kit.closed()).await;
+}
+
+#[tokio::test]
+async fn a_quality_makes_the_images_jpeg() {
+    let kit = Kit::new();
+    let config = ScreenImagesConfig {
+        jpeg_quality: Some(80),
+        ..images(30)
+    };
+    let mut stream = ImageStream::start(&kit.engine, &config).await.unwrap();
+    let image = soon(stream.next()).await.unwrap();
+    assert_eq!(image.format, ImageFormat::Jpeg);
+    assert_eq!(image.data, [0xff, 0xd8, 0xff, 0xd9]);
+    assert_eq!(kit.commands()[0]["jpegQuality"], 80);
     drop(stream);
     soon(kit.closed()).await;
 }
