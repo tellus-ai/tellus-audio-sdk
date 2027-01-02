@@ -335,9 +335,18 @@ test('capture delivers chunks without a server permit (authorization is optional
   await capture.dispose();
 });
 
-test('getDeviceIdentity maps the engine device fields', async () => {
-  const { capture } = environment({ deviceIdentity: () => ({ os: 'macos', arch: 'arm64', engine_version: '0.4.4', device_id: 'device-1' }) });
-  assert.deepEqual(await capture.getDeviceIdentity(), { os: 'macos', arch: 'arm64', engineVersion: '0.4.4', deviceId: 'device-1' });
+test('the engine features follow the configuration, the denoise toggle and a failed denoise model', async () => {
+  const defaults = environment().capture;
+  assert.deepEqual(defaults.getEngineFeatures(), ['aec']);
+  await defaults.dispose();
+  const { capture } = environment({ modelKeys: () => true }, { denoiseEnabled: true, vadEnabled: true, echoCancellationEnabled: false });
+  assert.deepEqual(capture.getEngineFeatures(), ['denoise', 'vad']);
+  await capture.setDenoiseEnabled(false);
+  assert.deepEqual(capture.getEngineFeatures(), ['vad']);
+  await capture.setDenoiseEnabled(true);
+  assert.deepEqual(capture.getEngineFeatures(), ['denoise', 'vad']);
+  await capture.applyModelKeys([]);
+  assert.deepEqual(capture.getEngineFeatures(), ['vad'], 'capture runs without a denoise model that failed to load');
   await capture.dispose();
 });
 

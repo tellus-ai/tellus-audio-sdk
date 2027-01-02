@@ -21,7 +21,7 @@ function sdkFixture(t) {
     'scripts/check-flutter-generated.js', 'tsconfig.json',
     ...['desktop', 'web', 'mobile'].map(platform => `tsconfig.runtime.${platform}.json`),
     ...['desktop', 'web', 'mobile', 'flutter'].map(platform => `platforms/${platform}/package.json`),
-    'platforms/flutter/pubspec.yaml', 'platforms/mobile/cpp', 'platforms/mobile/ios'];
+    'platforms/flutter/pubspec.yaml', 'platforms/flutter/lib/src/engine_version.dart', 'platforms/mobile/cpp', 'platforms/mobile/ios'];
   for (const input of inputs) {
     fs.mkdirSync(path.dirname(path.join(root, input)), { recursive: true });
     fs.cpSync(path.join(repository, input), path.join(root, input), { recursive: true });

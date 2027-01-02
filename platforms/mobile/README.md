@@ -37,6 +37,27 @@ SDK 0.3.12(엔진 v0.4.12)부터 ONNX Runtime 1.24.3은 SDK가 내려받는 엔�
 - Android Gradle의 `libonnxruntime.so` `pickFirsts`(`packaging.jniLibs.pickFirsts`·`packagingOptions.pickFirst`)
 - 앱 의존성의 `onnxruntime-react-native`(Android `MainApplication`에 `OnnxruntimePackage`를 직접 등록했다면 그것도)
 
+## 연결할 때 앱 알리기
+
+`identifyClient`는 어떤 앱과 기기, 사용자가 연결했는지 서버에 알립니다. `/v1/audio` 소켓이 열리면 한 번 보내고, 이미 열려 있으면 바로 보냅니다. 실행 승인이 필요 없고 `attachEngineAuthorization`을 쓰지 않아도 됩니다. 연결할 때마다 한 번 호출하세요.
+
+```ts
+import { identifyClient } from '@tellus-ai/audio-sdk-mobile';
+
+identifyClient(socket, {
+  appName: 'My App',
+  appVersion: '1.0.0',
+  deviceId,                                             // 앱이 만들어 둔 기기 ID
+  endUser: { subject: userId, displayName: userName },
+  capture,                                              // 이 연결로 소리를 보내는 캡처
+});
+```
+
+- 모든 값은 생략할 수 있습니다. 서버는 답하지 않습니다.
+- `deviceId`는 앱이 넘길 때만 보냅니다. SDK는 기기 ID를 만들거나 저장하지 않습니다.
+- OS는 SDK가 채웁니다. CPU 종류는 iOS에서만 채웁니다. React Native가 Android의 CPU 종류를 알려 주지 않습니다.
+- `capture`를 넘기면 엔진 버전과 그때 켜져 있는 기능(`capture.getEngineFeatures()`: `denoise`, `vad`, `aec`)을 보냅니다. 엔진을 쓰지 않는 앱은 생략하세요.
+
 ## 발화 감지
 
 엔진 v0.4.10과 OS 마이크 권한이 필요합니다. 서버 캡처 permit·모델 키·`AudioEngine.init()` 없이 감지할 수 있습니다. 앱의 마이크 사용 목적을 설정하고 감지를 시작하기 전에 필요한 권한을 요청하세요.

@@ -25,6 +25,10 @@ for (const platform of ['desktop', 'web', 'mobile']) {
       fs.cpSync(path.join(source, 'vendor'), path.join(installed, 'vendor'), { recursive: true, mode: fs.constants.COPYFILE_FICLONE });
     }
     if (platform === 'mobile') {
+      const reactNative = path.join(temporary, 'node_modules/react-native');
+      fs.mkdirSync(reactNative, { recursive: true });
+      fs.writeFileSync(path.join(reactNative, 'package.json'), JSON.stringify({ name: 'react-native', type: 'module', exports: './index.js' }));
+      fs.writeFileSync(path.join(reactNative, 'index.js'), "export const Platform = { OS: 'ios' };\n");
       const peer = path.join(temporary, 'node_modules/react-native-nitro-modules');
       fs.mkdirSync(peer, { recursive: true });
       fs.writeFileSync(path.join(peer, 'package.json'), JSON.stringify({ name: 'react-native-nitro-modules', type: 'module', exports: './index.js' }));
@@ -48,11 +52,12 @@ for (const platform of ['desktop', 'web', 'mobile']) {
     }
 
     fs.writeFileSync(path.join(temporary, 'consumer.mts'), `
-      import { AudioEngine, listAudioDevices, SpeechDetector } from '${packageName}';
+      import { AudioEngine, identifyClient, listAudioDevices, SpeechDetector } from '${packageName}';
       import type { AudioCapture, AudioCaptureConfig, AudioDeviceListResult, AudioDeviceOperationError, CaptureStatus, AutoGainControlConfig, SpeechDetectionCallback, SpeechDetectionEvent } from '${packageName}';
       import { attachEngineAuthorization } from '${packageName}/authorization';
       export const init = AudioEngine.init;
       export const authorize = attachEngineAuthorization;
+      export function identify(socket: WebSocket, capture: AudioCapture) { identifyClient(socket, { appName: 'app', endUser: { subject: 'user' }, capture }); }
       const autoGainControl: AutoGainControlConfig = { enabled: true, maxGainDb: 8, maxOutputNoiseLevelDbfs: -50, maxGainChangeDbPerSecond: 3, headroomDb: 6, peakLevelDbfs: -3 };
       const config: AudioCaptureConfig = { micDeviceId: 'input-id', systemAudioDeviceId: 'system-id', playbackDeviceId: 'playback-id', iosOutputRoute: 'system', micGainDb: -6, speakerGainDb: 0, autoGainControl };
       async function gain(capture: AudioCapture) { await capture.setMicGainDb(-3); await capture.setSpeakerGainDb(0); }
@@ -161,6 +166,7 @@ for (const platform of ['desktop', 'web', 'mobile']) {
         assert.equal(typeof sdk.AudioEngine.init, 'function');
         assert.equal(typeof sdk.listAudioDevices, 'function');
         assert.equal(typeof attachEngineAuthorization, 'function');
+        assert.equal(typeof sdk.identifyClient, 'function');
         assert.equal(typeof sdk.SpeechDetector, 'function');
         ${platform === 'desktop' ? `
           const devices = await sdk.listAudioDevices('microphone');

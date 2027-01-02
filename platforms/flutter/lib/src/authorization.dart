@@ -54,32 +54,9 @@ class _PendingRequest {
   var keys = const <EngineModelKeyRequest>[];
 }
 
-/// Builds the fixed identity payload from the engine device identity and the app-supplied fields.
-Map<String, dynamic> _identityPayload(EngineDeviceIdentity device, CaptureIdentity? identity) => {
-      'device': {
-        'os': device.os,
-        'arch': device.arch,
-        if (identity?.appName != null) 'app_name': identity!.appName,
-        if (identity?.appVersion != null) 'app_version': identity!.appVersion,
-        'engine_version': device.engineVersion,
-        'device_id': device.deviceId,
-      },
-      if (identity?.endUser != null)
-        'end_user': {
-          'subject': identity!.endUser!.subject,
-          if (identity.endUser!.displayName != null) 'display_name': identity.endUser!.displayName,
-        },
-      if (identity?.serverContext != null)
-        'server_context': {
-          'deployment': identity!.serverContext!.deployment,
-          if (identity.serverContext!.serverId != null) 'server_id': identity.serverContext!.serverId,
-        },
-    };
-
 class _EngineAuthorization implements EngineAuthorizationController {
   _EngineAuthorization(
-      this._socket, this._capture, this._conversationId, this._getAccessToken, this._requestTimeout, this._onError,
-      this._identity) {
+      this._socket, this._capture, this._conversationId, this._getAccessToken, this._requestTimeout, this._onError) {
     // A failure before anyone listens to ready must not become an unhandled error.
     _ready.future.ignore();
     _messages = _socket.messages.listen(_onMessage,
@@ -100,7 +77,6 @@ class _EngineAuthorization implements EngineAuthorizationController {
   final Future<String> Function() _getAccessToken;
   final Duration _requestTimeout;
   final void Function(TellusAudioException error)? _onError;
-  final CaptureIdentity? _identity;
   late final StreamSubscription<String> _messages;
   final _ready = Completer<void>();
   var _disposed = false;
@@ -178,18 +154,11 @@ class _EngineAuthorization implements EngineAuthorizationController {
       final challenge = await _capture.createAuthorizationRequest(_conversationId);
       if (!_active(current)) return;
       operation.sequence = challenge.sequence;
-      Map<String, dynamic>? identity;
       if (type == 'audio.authenticate') {
         final keys = await _capture.createModelKeyRequests();
         if (!_active(current)) return;
         _checkModelRequests(keys);
         operation.keys = List.of(keys);
-        // Identity is opt-in: only an app that passes the identity option sends it, so old consumers send nothing.
-        if (_identity != null) {
-          final device = await _capture.getDeviceIdentity();
-          if (!_active(current)) return;
-          identity = _identityPayload(device, _identity);
-        }
       }
       final accessToken = await _getAccessToken();
       if (!_active(current)) return;
@@ -199,7 +168,6 @@ class _EngineAuthorization implements EngineAuthorizationController {
         'version': 1,
         'access_token': accessToken,
         'engine': {'native_instance_id': challenge.nativeInstanceId, 'nonce': challenge.nonce, 'sequence': challenge.sequence},
-        if (identity != null) 'identity': identity,
         if (operation.keys.isNotEmpty)
           'model_keys': [
             for (final key in operation.keys) {'model_id': key.modelId, 'key_id': key.keyId, 'public_key': key.publicKey},
@@ -298,8 +266,6 @@ class _EngineAuthorization implements EngineAuthorizationController {
 /// [getAccessToken] is called for the first approval and again for every renewal. [onError] is
 /// called when an approved capture later loses its authorization; a failure before the first
 /// approval rejects [EngineAuthorizationController.ready] instead.
-/// [identity] is optional. When given, the app-supplied fields are combined with the engine device
-/// identity and sent in the identity payload of the first `audio.authenticate` frame.
 EngineAuthorizationController attachEngineAuthorization(
   EngineAuthorizationSocket socket,
   AuthorizableAudioCapture capture, {
@@ -307,10 +273,9 @@ EngineAuthorizationController attachEngineAuthorization(
   required Future<String> Function() getAccessToken,
   Duration requestTimeout = const Duration(seconds: 10),
   void Function(TellusAudioException error)? onError,
-  CaptureIdentity? identity,
 }) {
   if (conversationId.isEmpty || requestTimeout <= Duration.zero) {
     throw const TellusAudioException('engine_authorization_invalid_options');
   }
-  return _EngineAuthorization(socket, capture, conversationId, getAccessToken, requestTimeout, onError, identity);
+  return _EngineAuthorization(socket, capture, conversationId, getAccessToken, requestTimeout, onError);
 }

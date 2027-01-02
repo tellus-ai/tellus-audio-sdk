@@ -1,8 +1,10 @@
+import { Platform } from 'react-native';
 import { NitroModules } from 'react-native-nitro-modules';
 import { gainConfig, validateGainDb } from '../../../bindings/typescript/audio-gain.js';
+import { enabledFeatures, sendClientIdentity, type EngineFeature, type IdentifyClientOptions, type IdentifyClientSocket } from '../../../bindings/typescript/client-identity.js';
 import type { TellusCapture } from './TellusCapture.nitro.js';
 import type { AudioCapture, AudioCaptureCallback, AudioCaptureConfig, AudioChunk, CaptureStatus, NativeEngineAssets, RecordingNotificationConfig } from '../../../bindings/typescript/capture-types.js';
-import type { EngineAuthorizationRequest, EngineAuthorizationStatus, EngineDeviceIdentity, EngineModelKey, EngineModelKeyRequest } from '../../../bindings/typescript/authorization/contracts.js';
+import type { EngineAuthorizationRequest, EngineAuthorizationStatus, EngineModelKey, EngineModelKeyRequest } from '../../../bindings/typescript/authorization/contracts.js';
 import type { AudioDeviceListResult, AudioDeviceSource, AudioDeviceStatus } from '../../../bindings/typescript/audio-devices.js';
 
 export type { AudioCapture, AudioCaptureCallback, AudioCaptureConfig, AudioCaptureEngineError, AudioChunk, CaptureStatus, NativeEngineAssets, RecordingNotificationConfig, VADConfig, AutoGainControlConfig } from '../../../bindings/typescript/capture-types.js';
@@ -12,9 +14,19 @@ export type { NativeSpeechDetectorAssets, SpeechDetectionCallback } from './spee
 export type { SpeechDetectionEvent } from '../../../bindings/typescript/speech-detection.js';
 export { attachEngineAuthorization } from '../../../bindings/typescript/authorization/realtime.js';
 export type {
-  AuthorizableAudioCapture, CaptureIdentity, EngineAuthorizationController, EngineAuthorizationOptions,
-  EngineAuthorizationRequest, EngineAuthorizationSocket, EngineAuthorizationStatus, EngineDeviceIdentity,
+  AuthorizableAudioCapture, EngineAuthorizationController, EngineAuthorizationOptions,
+  EngineAuthorizationRequest, EngineAuthorizationSocket, EngineAuthorizationStatus,
 } from '../../../bindings/typescript/authorization/contracts.js';
+export type { EngineFeature, IdentifyClientOptions, IdentifyClientSocket } from '../../../bindings/typescript/client-identity.js';
+
+/**
+ * Tells the server which app, device and user this `/v1/audio` connection belongs to. It sends one message when the
+ * socket is open, needs no permit, and gets no answer. Call it once for each connection.
+ */
+export function identifyClient(socket: IdentifyClientSocket, options: IdentifyClientOptions = {}): void {
+  // The engine for iOS exists for arm64 only. React Native does not tell the architecture on Android.
+  sendClientIdentity(socket, { os: Platform.OS, arch: Platform.OS === 'ios' ? 'aarch64' : undefined }, options);
+}
 
 /** Lists the devices the OS currently exposes. Does not request permission or start capture. */
 export async function listAudioDevices(source: AudioDeviceSource): Promise<AudioDeviceListResult> {
@@ -200,11 +212,6 @@ class NativeAudioCapture implements AudioCapture {
     await this.ready;
     return authorizationStatus(await this.native.getAuthorizationStatus());
   }
-  async getDeviceIdentity(): Promise<EngineDeviceIdentity> {
-    await this.ready;
-    const native = JSON.parse(await this.native.getDeviceIdentity());
-    return { os: native.os, arch: native.arch, engineVersion: native.engine_version, deviceId: native.device_id };
-  }
   invalidateAuthorization(): void {
     ++this.controlRevision;
     ++this.notificationRevision;
@@ -367,6 +374,13 @@ class NativeAudioCapture implements AudioCapture {
       inputClippedSamples: status.input_clipped_samples, inputNonFiniteSamples: status.input_non_finite_samples,
       inputTimestampRegressions: status.input_timestamp_regressions, lastErrorMessage: status.last_error_message ?? null,
       modelsLoaded: [...this.loaded], deviceStatus };
+  }
+  getEngineFeatures(): EngineFeature[] {
+    return enabledFeatures({
+      denoise: this.denoiseEnabled && this.failed.size === 0,
+      vad: this.config.vadEnabled ?? true,
+      aec: this.config.echoCancellationEnabled ?? true,
+    });
   }
   async setDenoiseEnabled(enabled: boolean): Promise<void> {
     await this.ready;

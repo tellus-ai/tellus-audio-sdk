@@ -22,6 +22,27 @@ copyWebAssets('./public/tellus-audio');
 
 WASM·캡처용 암호화 모델·감지용 평문 모델·Worker·Worklet·ORT·라이선스를 함께 복사합니다. 암호화 모델은 `models/denoise.temc`, `models/vad.temc`이며 `BrowserEngineAssets.encryptedModels`에 이 경로를 넘깁니다. Worker 진입점은 `tellus-audio/platforms/web/worker.js`, Worklet은 `tellus-audio/platforms/web/worklet.js`입니다. SDK 기본 옵션의 자산 경로와 맞춰 제공해야 합니다. HTTPS 또는 localhost에서 마이크 권한을 허용하고 서버의 실행 승인·모델 키를 적용합니다. 기존 Promise 기반 캡처·승인·TTS API를 유지합니다.
 
+## 연결할 때 앱 알리기
+
+`identifyClient`는 어떤 앱과 기기, 사용자가 연결했는지 서버에 알립니다. `/v1/audio` 소켓이 열리면 한 번 보내고, 이미 열려 있으면 바로 보냅니다. 실행 승인이 필요 없고 `attachEngineAuthorization`을 쓰지 않아도 됩니다. 연결할 때마다 한 번 호출하세요.
+
+```ts
+import { identifyClient } from '@tellus-ai/audio-sdk-web';
+
+identifyClient(socket, {
+  appName: 'My App',
+  appVersion: '1.0.0',
+  deviceId,                                             // 앱이 만들어 둔 기기 ID
+  endUser: { subject: userId, displayName: userName },
+  capture,                                              // 이 연결로 소리를 보내는 캡처
+});
+```
+
+- 모든 값은 생략할 수 있습니다. 서버는 답하지 않습니다.
+- `deviceId`는 앱이 넘길 때만 보냅니다. SDK는 기기 ID를 만들거나 저장하지 않습니다.
+- OS는 SDK가 브라우저에서 읽어 채웁니다. 알 수 없으면 생략합니다. 브라우저는 CPU 종류를 알려 주지 않으므로 `arch`는 보내지 않습니다.
+- `capture`를 넘기면 엔진 버전과 그때 켜져 있는 기능(`capture.getEngineFeatures()`: `denoise`, `vad`, `aec`)을 보냅니다. 엔진을 쓰지 않는 앱은 생략하세요.
+
 ## 발화 감지
 
 엔진 v0.4.10을 설치한 뒤 위의 `copyWebAssets('./public/tellus-audio')`를 실행합니다. 헬퍼는 엔진 JS·WASM, 평문 Silero 모델과 고지, ORT와 고지, SDK Worker·Worklet 및 상대 경로 import를 복사합니다. 예시는 `public`을 사이트 루트에서 제공하는 앱의 경로입니다. `platforms/web/speech-detection-worker.js`와 그 상대 경로 import, `platforms/web/worklet.js`를 원래 구조대로 제공하세요. 번들러로 SDK를 가져올 때는 Worker·Worklet URL과 관련 모듈이 함께 배포되도록 설정하세요.

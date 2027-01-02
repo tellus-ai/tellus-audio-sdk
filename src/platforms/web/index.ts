@@ -19,9 +19,11 @@ export { SpeechDetector, type SpeechDetectionCallback } from './speech-detector.
 export type { BrowserSpeechDetectorAssets } from './speech-detection-protocol.js';
 export { attachEngineAuthorization } from '../../bindings/typescript/authorization/realtime.js';
 export type {
-  AuthorizableAudioCapture, CaptureIdentity, EngineAuthorizationController, EngineAuthorizationOptions,
-  EngineAuthorizationRequest, EngineAuthorizationSocket, EngineAuthorizationStatus, EngineDeviceIdentity,
+  AuthorizableAudioCapture, EngineAuthorizationController, EngineAuthorizationOptions,
+  EngineAuthorizationRequest, EngineAuthorizationSocket, EngineAuthorizationStatus,
 } from '../../bindings/typescript/authorization/contracts.js';
+export { identifyClient } from './identify-client.js';
+export type { EngineFeature, IdentifyClientOptions, IdentifyClientSocket } from '../../bindings/typescript/client-identity.js';
 
 /** Passes capture and playback samples from the same AudioContext to the engine's AEC clock. */
 export class AudioEngine {

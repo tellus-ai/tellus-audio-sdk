@@ -1,10 +1,8 @@
 import type {
   AuthorizableAudioCapture,
-  CaptureIdentity,
   EngineAuthorizationController,
   EngineAuthorizationOptions,
   EngineAuthorizationSocket,
-  EngineDeviceIdentity,
   EngineModelKey,
   EngineModelKeyRequest,
   MaybePromise,
@@ -12,37 +10,15 @@ import type {
 
 export type {
   AuthorizableAudioCapture,
-  CaptureIdentity,
   EngineAuthorizationController,
   EngineAuthorizationOptions,
   EngineAuthorizationRequest,
   EngineAuthorizationSocket,
-  EngineDeviceIdentity,
   EngineAuthorizationStatus,
   EngineModelKey,
   EngineModelKeyRequest,
   MaybePromise,
 } from './contracts.js';
-
-/** Builds the fixed identity payload from the engine device identity and the app-supplied fields. */
-function identityPayload(device: EngineDeviceIdentity, identity: CaptureIdentity | undefined): Record<string, unknown> {
-  return {
-    device: {
-      os: device.os, arch: device.arch,
-      ...(identity?.appName !== undefined ? { app_name: identity.appName } : {}),
-      ...(identity?.appVersion !== undefined ? { app_version: identity.appVersion } : {}),
-      engine_version: device.engineVersion, device_id: device.deviceId,
-    },
-    ...(identity?.endUser ? { end_user: {
-      subject: identity.endUser.subject,
-      ...(identity.endUser.displayName !== undefined ? { display_name: identity.endUser.displayName } : {}),
-    } } : {}),
-    ...(identity?.serverContext ? { server_context: {
-      deployment: identity.serverContext.deployment,
-      ...(identity.serverContext.serverId !== undefined ? { server_id: identity.serverContext.serverId } : {}),
-    } } : {}),
-  };
-}
 
 const MAX_RENEW_INTERVAL_MS = 480_000;
 const RETRY_DELAY_MS = 1_000;
@@ -194,20 +170,12 @@ export function attachEngineAuthorization(
         operation.keys = modelRequests(keys);
         if (operation.keys.length && !capture.applyModelKeys) throw new Error('engine_model_key_request_invalid');
       }
-      let identity: Record<string, unknown> | undefined;
-      // Identity is opt-in: only an app that passes the identity option sends it, so old consumers send nothing.
-      if (type === 'audio.authenticate' && options.identity !== undefined && capture.getDeviceIdentity) {
-        const device = await capture.getDeviceIdentity();
-        if (!active(current)) return;
-        identity = identityPayload(device, options.identity);
-      }
       const accessToken = await options.getAccessToken();
       if (!active(current)) return;
       if (socket.readyState !== 1 || !accessToken) throw new Error('engine_authentication_required');
       socket.send(JSON.stringify({
         type, version: 1, access_token: accessToken,
         engine: { native_instance_id: challenge.nativeInstanceId, nonce: challenge.nonce, sequence: challenge.sequence },
-        ...(identity ? { identity } : {}),
         ...(operation.keys.length ? { model_keys: operation.keys.map(key => ({
           model_id: key.modelId, key_id: key.keyId, public_key: key.publicKey,
         })) } : {}),

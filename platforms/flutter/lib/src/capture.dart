@@ -18,10 +18,6 @@ abstract interface class AuthorizableAudioCapture {
 
   /// Applies the wrapped keys and loads their models.
   Future<void> applyModelKeys(List<EngineModelKey> keys);
-
-  /// Engine-reported device identity. When implemented, [attachEngineAuthorization] sends an identity
-  /// payload to the server.
-  Future<EngineDeviceIdentity> getDeviceIdentity();
 }
 
 /// One OS microphone connected to an authorized engine session.
@@ -38,6 +34,9 @@ abstract interface class AudioCapture implements AuthorizableAudioCapture {
   /// Releases the native capture. The object cannot be used afterwards.
   Future<void> dispose();
   Future<CaptureStatus> getStatus();
+
+  /// The engine features that are on now: `denoise`, `vad` and `aec`. [identifyClient] sends them.
+  List<String> get engineFeatures;
   Future<void> setDenoiseEnabled(bool enabled);
 }
 

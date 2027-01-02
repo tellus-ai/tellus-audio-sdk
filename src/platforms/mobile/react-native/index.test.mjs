@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 import * as audioGain from '../../../../platforms/mobile/runtime/bindings/typescript/audio-gain.js';
+import * as clientIdentity from '../../../../platforms/mobile/runtime/bindings/typescript/client-identity.js';
 
 test('mobile gain configuration and opt-in precedence survive native JSON filtering', async () => {
   const { native, create } = fixture();
@@ -500,8 +501,61 @@ test('chunks map close_talk_gate to closeTalkGate and are null when absent', asy
   assert.equal(chunks[2].closeTalkGate, null);
 });
 
+function socket(readyState) {
+  const target = new EventTarget();
+  return {
+    readyState, sent: [],
+    send(data) { this.sent.push(JSON.parse(data)); },
+    addEventListener: (...args) => target.addEventListener(...args),
+    removeEventListener: (...args) => target.removeEventListener(...args),
+    open() { this.readyState = 1; target.dispatchEvent(new Event('open')); },
+  };
+}
+
+test('mobile identifies itself once when the socket opens, without authorization', async () => {
+  const { create, identifyClient } = fixture();
+  const connection = socket(0);
+  identifyClient(connection, {
+    appName: 'Notes', appVersion: '1.0.0', deviceId: 'device-1',
+    endUser: { subject: 'user-1', displayName: 'Kim' }, capture: await create(),
+  });
+  assert.deepEqual(connection.sent, []);
+  connection.open();
+  connection.open();
+  const { nativeEngineVersion } = JSON.parse(fs.readFileSync(new URL('../../../../release-assets.json', import.meta.url), 'utf8'));
+  assert.deepEqual(connection.sent, [{
+    type: 'client.identify',
+    version: 1,
+    device: { device_id: 'device-1', os: 'ios', arch: 'aarch64', app_name: 'Notes', app_version: '1.0.0' },
+    end_user: { subject: 'user-1', display_name: 'Kim' },
+    engine: { version: nativeEngineVersion, features: ['denoise', 'vad', 'aec'] },
+  }]);
+});
+
+test('an Android app without the engine sends only its OS, at once', () => {
+  const { identifyClient } = fixture(undefined, 'android');
+  const connection = socket(1);
+  identifyClient(connection);
+  assert.deepEqual(connection.sent, [{ type: 'client.identify', version: 1, device: { os: 'android' } }]);
+});
+
+test('mobile engine features follow the configuration, the denoise toggle and a failed denoise model', async () => {
+  const { native, create } = fixture();
+  native.setDenoiseEnabled = async () => {};
+  const off = await create({ denoiseEnabled: false, echoCancellationEnabled: false });
+  assert.deepEqual(off.getEngineFeatures(), ['vad']);
+  await off.setDenoiseEnabled(true);
+  assert.deepEqual(off.getEngineFeatures(), ['denoise', 'vad']);
+
+  const failed = await create();
+  native.loadModelFile = async path => { if (path === 'denoise.temc') throw new Error('model_load_failed'); };
+  native.getStatus = async () => JSON.stringify({ lifecycle: 'stopped', denoise_load_failed: true });
+  await failed.applyModelKeys((await failed.createModelKeyRequests()).map(({ modelId, keyId }) => ({ modelId, keyId, wrappedKey: 'A'.repeat(107) })));
+  assert.deepEqual(failed.getEngineFeatures(), ['vad', 'aec']);
+});
+
 // Nitro uses only a JS boundary double; the real public wrapper runs.
-function fixture(assets = ['denoise.temc', 'vad.temc']) {
+function fixture(assets = ['denoise.temc', 'vad.temc'], os = 'ios') {
   const status = () => JSON.stringify({ state: 'authorized', remaining_ms: 1000 });
   const warnings = [];
   const native = {
@@ -536,12 +590,14 @@ function fixture(assets = ['denoise.temc', 'vad.temc']) {
       if (name === './speech-detector.js') return {};
       if (name === '../../../bindings/typescript/audio-gain.js') return audioGain;
       if (name === '../../../bindings/typescript/authorization/realtime.js') return { attachEngineAuthorization: () => {} };
+      if (name === '../../../bindings/typescript/client-identity.js') return clientIdentity;
+      if (name === 'react-native') return { Platform: { OS: os } };
       assert.equal(name, 'react-native-nitro-modules'); return { NitroModules: { createHybridObject: () => native } };
     } });
   const create = async (config = {}) => (await module.exports.AudioEngine.init(config, assets ? { encryptedModels: assets } : undefined)).createCapture();
   const emit = () => native.callback(new Uint8Array([1]).buffer, JSON.stringify({ codec: 'opus', sample_rate: 16000,
     sample: 0, sample_count: 320, valid_sample_count: 320, timestamp: 0, rms: 0 }), native.epoch, 1n);
-  return { native, create, emit, warnings, list: module.exports.listAudioDevices };
+  return { native, create, emit, warnings, list: module.exports.listAudioDevices, identifyClient: module.exports.identifyClient };
 }
 
 test('모바일 선택값은 OS adapter에만 전달하고 Rust 처리 설정에는 넣지 않는다', async () => {

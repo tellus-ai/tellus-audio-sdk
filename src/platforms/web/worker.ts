@@ -91,7 +91,6 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
   switch (command.operation) {
     case 'authorizationRequest': return native.authorizationRequest(command.conversationId);
     case 'authorizationStatus': return native.json('get_authorization_status');
-    case 'deviceIdentity': return native.json('get_device_identity');
     case 'applyAuthorization': await native.text('apply_authorization', command.token); return native.json('get_authorization_status');
     case 'invalidate': {
       await native.call('invalidate_authorization');
@@ -107,7 +106,7 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
       const request = await native.json<{ public_key: string }>('model_key_request');
       return session.models.map((model) => ({ modelId: model.model_id, keyId: model.key_id, publicKey: request.public_key }));
     }
-    case 'modelKeys': await loadModels(session, command); return;
+    case 'modelKeys': return loadModels(session, command);
     case 'start': return native.call('start');
     case 'pause': return native.call('pause');
     case 'resume': return native.call('resume');
@@ -173,7 +172,8 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
   }
 }
 
-async function loadModels(session: Session, command: Extract<WorkerCommand, { operation: 'modelKeys' }>): Promise<void> {
+/** Returns whether the denoise model failed to load. */
+async function loadModels(session: Session, command: Extract<WorkerCommand, { operation: 'modelKeys' }>): Promise<boolean> {
   if (session.loaded) throw new Error('tellus_models_already_loaded');
   if (command.keys.length !== session.models.length) throw new Error('tellus_model_keys_mismatch');
   const seen = new Set<string>();
@@ -185,15 +185,18 @@ async function loadModels(session: Session, command: Extract<WorkerCommand, { op
     if (decoded.length !== 80) throw new Error('tellus_model_key_invalid');
     await session.native.applyModelKey(key.modelId, key.keyId, decoded);
   }
+  let denoiseLoadFailed = false;
   for (const model of session.models) {
     try { await session.native.loadModel(model.bytes); }
     catch (error) {
       // Capture continues without denoise if the denoise model fails to load. Only a failure core recorded that way is tolerated; key and container errors still throw.
       if (isVadModel(model.model_id) || !(await session.native.json<NativeStatus>('get_status')).denoise_load_failed) throw error;
       console.warn('tellus_denoise_load_failed: capture continues without denoise', error);
+      denoiseLoadFailed = true;
     }
   }
   session.loaded = true;
+  return denoiseLoadFailed;
 }
 
 async function deliverable(session: Session, epoch: number, chunks: DeliveredChunk[]): Promise<DeliveredChunk[]> {

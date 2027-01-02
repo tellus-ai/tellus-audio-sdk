@@ -15,7 +15,7 @@ test('fresh SDK sources build all packages without an engine checkout or runtime
     ...['desktop', 'web', 'mobile'].map(platform => `tsconfig.runtime.${platform}.json`),
     ...['desktop', 'web', 'mobile', 'flutter'].map(platform => `platforms/${platform}/package.json`),
     ...['cpp', 'ios', 'android/src', 'nitrogen/generated'].map(directory => `platforms/mobile/${directory}`),
-    'platforms/flutter/pubspec.yaml', 'platforms/flutter/native'];
+    'platforms/flutter/pubspec.yaml', 'platforms/flutter/native', 'platforms/flutter/lib/src/engine_version.dart'];
   for (const input of inputs) {
     fs.mkdirSync(path.dirname(path.join(fixture, input)), { recursive: true });
     fs.cpSync(path.join(root, input), path.join(fixture, input), { recursive: true });

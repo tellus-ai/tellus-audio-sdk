@@ -61,7 +61,7 @@ export type WorkerCommand =
   | { operation: 'denoiseAttenuationLimitDb'; db: number }
   | { operation: 'generalDenoiseAttenuationLimitDb'; db: number | null }
   | { operation: 'holdInput' | 'releaseInput' }
-  | { operation: 'start' | 'pause' | 'resume' | 'stop' | 'reset' | 'destroy' | 'invalidate' | 'status' | 'authorizationStatus' | 'modelRequests' | 'clearRender' | 'deviceIdentity' };
+  | { operation: 'start' | 'pause' | 'resume' | 'stop' | 'reset' | 'destroy' | 'invalidate' | 'status' | 'authorizationStatus' | 'modelRequests' | 'clearRender' };
 
 export interface WorkerRequest {
   id: number;

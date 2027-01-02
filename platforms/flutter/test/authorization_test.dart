@@ -74,22 +74,17 @@ class _Capture implements AuthorizableAudioCapture {
 
   @override
   Future<void> applyModelKeys(List<EngineModelKey> keys) async => appliedKeys.addAll(keys);
-
-  @override
-  Future<EngineDeviceIdentity> getDeviceIdentity() async =>
-      const EngineDeviceIdentity(os: 'macos', arch: 'arm64', engineVersion: '0.4.4', deviceId: 'device-1');
 }
 
 /// One attached controller on a fake clock. It records how `ready` ended and what `onError` received.
 class _Session {
-  _Session(this.async, {_Capture? capture, Duration requestTimeout = const Duration(seconds: 10), CaptureIdentity? identity})
+  _Session(this.async, {_Capture? capture, Duration requestTimeout = const Duration(seconds: 10)})
       : capture = capture ?? _Capture() {
     controller = attachEngineAuthorization(socket, this.capture,
         conversationId: 'conversation',
         getAccessToken: () async => 'access-${++_accessTokens}',
         requestTimeout: requestTimeout,
-        onError: errors.add,
-        identity: identity);
+        onError: errors.add);
     controller.ready.then((_) {
       ready = true;
     }, onError: (Object error) {
@@ -120,37 +115,6 @@ class _Session {
 }
 
 void main() {
-  test('no identity is sent when the app passes no identity option', () {
-    fakeAsync((async) {
-      final session = _Session(async);
-      expect(session.socket.sent.single.containsKey('identity'), isFalse);
-    });
-  });
-
-  test('the identity payload carries the engine device fields and the app-supplied fields', () {
-    fakeAsync((async) {
-      final session = _Session(async,
-          identity: const CaptureIdentity(
-            appName: 'MuON',
-            appVersion: '1.0.0',
-            endUser: CaptureEndUser(subject: 'user-1', displayName: 'Lucas'),
-            serverContext: CaptureServerContext(deployment: 'onprem', serverId: 'server-1'),
-          ));
-      expect(session.socket.sent.single['identity'], {
-        'device': {
-          'os': 'macos',
-          'arch': 'arm64',
-          'app_name': 'MuON',
-          'app_version': '1.0.0',
-          'engine_version': '0.4.4',
-          'device_id': 'device-1',
-        },
-        'end_user': {'subject': 'user-1', 'display_name': 'Lucas'},
-        'server_context': {'deployment': 'onprem', 'server_id': 'server-1'},
-      });
-    });
-  });
-
   test('the first approval sends the challenge and the model-key requests, then applies the permit and the keys', () {
     fakeAsync((async) {
       final session = _Session(async, capture: _Capture()..modelRequests = [_modelRequest]);

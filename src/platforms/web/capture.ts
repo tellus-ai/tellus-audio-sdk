@@ -1,9 +1,10 @@
 import type {
   AudioCapture, AudioCaptureCallback, AudioCaptureConfig, CaptureStatus,
 } from '../../bindings/typescript/capture-types.js';
-import type { EngineAuthorizationRequest, EngineAuthorizationStatus, EngineDeviceIdentity } from '../../bindings/typescript/authorization/contracts.js';
+import type { EngineAuthorizationRequest, EngineAuthorizationStatus } from '../../bindings/typescript/authorization/contracts.js';
 import type { AudioDeviceStatus } from '../../bindings/typescript/audio-devices.js';
 import { validateGainDb } from '../../bindings/typescript/audio-gain.js';
+import { enabledFeatures, type EngineFeature } from '../../bindings/typescript/client-identity.js';
 import { CaptureQueue, type CaptureFrame } from './capture-queue.js';
 import { audioDeviceError } from './devices.js';
 import { acquireCapturePriority, hasCapturePriority, releaseCapturePriority } from './microphone-priority.js';
@@ -48,6 +49,7 @@ export class BrowserCapture implements AudioCapture {
   private readonly unsubscribeWorkerFailure: () => void;
   private denoiseEnabled: boolean;
   private denoiseUpdates = 0;
+  private denoiseLoadFailed = false;
   // The input hold state the wrapper wants. holdInput and releaseInput change it synchronously before sending, so a later release sees a hold that has not finished yet at call time.
   private inputHeld = false;
   private inputHoldChanges = 0;
@@ -126,11 +128,6 @@ export class BrowserCapture implements AudioCapture {
     return authorizationStatus(await this.request<NativeAuthorizationStatus>({ operation: 'authorizationStatus' }));
   }
 
-  async getDeviceIdentity(): Promise<EngineDeviceIdentity> {
-    const native = await this.request<{ os: string; arch: string; engine_version: string; device_id: string }>({ operation: 'deviceIdentity' });
-    return { os: native.os, arch: native.arch, engineVersion: native.engine_version, deviceId: native.device_id };
-  }
-
   async invalidateAuthorization(): Promise<void> {
     this.approval = undefined;
     this.endCapture();
@@ -141,8 +138,8 @@ export class BrowserCapture implements AudioCapture {
     return this.request({ operation: 'modelRequests' });
   }
 
-  applyModelKeys(keys: { modelId: string; keyId: string; wrappedKey: string }[]): Promise<void> {
-    return this.request({ operation: 'modelKeys', keys });
+  async applyModelKeys(keys: { modelId: string; keyId: string; wrappedKey: string }[]): Promise<void> {
+    this.denoiseLoadFailed = await this.request<boolean>({ operation: 'modelKeys', keys });
   }
 
   async start(callback: AudioCaptureCallback): Promise<void> {
@@ -301,6 +298,14 @@ export class BrowserCapture implements AudioCapture {
       deviceStatus: [this.deviceStatus, ...(this.playbackDeviceStatus ? [this.playbackDeviceStatus] : [])],
       modelsLoaded: status.loadedModels,
     };
+  }
+
+  getEngineFeatures(): EngineFeature[] {
+    return enabledFeatures({
+      denoise: this.denoiseEnabled && !this.denoiseLoadFailed,
+      vad: !!this.config.vadEnabled,
+      aec: this.config.echoCancellationEnabled ?? true,
+    });
   }
 
   /** Requests the toggle in call order. It does not cut the epoch, so in-flight capture still reaches the engine, and it leaves the tap alone. */
