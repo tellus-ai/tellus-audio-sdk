@@ -380,7 +380,9 @@ async fn renew_permit(
     let mut request = AuthorizationRequest::deserialize(&request).map_err(Error::protocol)?;
     // The engine device identity is fetched only when the issuer sends an identity payload.
     if issuer.wants_device_identity() {
-        let device = process.call(json!({ "type": "get_device_identity" })).await?;
+        let device = process
+            .call(json!({ "type": "get_device_identity" }))
+            .await?;
         request.device = Some(DeviceIdentity::deserialize(&device).map_err(Error::protocol)?);
     }
     let permit = issuer.issue(conversation_id, &request).await?;

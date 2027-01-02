@@ -26,6 +26,7 @@ function fixture({ loadError } = {}) {
     new Function('exports', 'require', 'module', code)(module.exports, name => {
       if (name === './speech-detector.js') return load('./speech-detector.ts');
       if (name === '../../../bindings/typescript/audio-gain.js') return audioGain;
+      if (name === '../../../bindings/typescript/authorization/realtime.js') return { attachEngineAuthorization: () => {} };
       assert.equal(name, 'react-native-nitro-modules');
       return { NitroModules: { createHybridObject: name => { created.push(name); return native; } } };
     }, module);

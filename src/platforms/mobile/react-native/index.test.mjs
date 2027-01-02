@@ -535,6 +535,7 @@ function fixture(assets = ['denoise.temc', 'vad.temc']) {
     require: name => {
       if (name === './speech-detector.js') return {};
       if (name === '../../../bindings/typescript/audio-gain.js') return audioGain;
+      if (name === '../../../bindings/typescript/authorization/realtime.js') return { attachEngineAuthorization: () => {} };
       assert.equal(name, 'react-native-nitro-modules'); return { NitroModules: { createHybridObject: () => native } };
     } });
   const create = async (config = {}) => (await module.exports.AudioEngine.init(config, assets ? { encryptedModels: assets } : undefined)).createCapture();

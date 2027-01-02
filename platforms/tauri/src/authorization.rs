@@ -143,7 +143,10 @@ fn identity_payload(device: Option<&DeviceIdentity>, identity: &Identity) -> ser
         device_fields.insert("app_version".into(), value.clone().into());
     }
     if let Some(device) = device {
-        device_fields.insert("engine_version".into(), device.engine_version.clone().into());
+        device_fields.insert(
+            "engine_version".into(),
+            device.engine_version.clone().into(),
+        );
         device_fields.insert("device_id".into(), device.device_id.clone().into());
     }
     let mut payload = serde_json::Map::new();
@@ -158,7 +161,10 @@ fn identity_payload(device: Option<&DeviceIdentity>, identity: &Identity) -> ser
     }
     if let Some(server_context) = &identity.server_context {
         let mut fields = serde_json::Map::new();
-        fields.insert("deployment".into(), server_context.deployment.as_wire().into());
+        fields.insert(
+            "deployment".into(),
+            server_context.deployment.as_wire().into(),
+        );
         if let Some(id) = &server_context.server_id {
             fields.insert("server_id".into(), id.clone().into());
         }

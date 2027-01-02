@@ -7,9 +7,10 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tellus_audio_sdk::{
-    AudioCapture, AudioCaptureConfig, AudioDevice, AudioEvent, AuthorizationRequest, DeviceIdentity,
-    DeviceSource, EngineKit, Error, ImageStream, PauseMode, Permit, PermitIssuer, PixelSize, Result,
-    ScreenEvent, ScreenImagesConfig, ScreenRecorder, ScreenRecordingConfig, SessionState, Source,
+    AudioCapture, AudioCaptureConfig, AudioDevice, AudioEvent, AuthorizationRequest,
+    DeviceIdentity, DeviceSource, EngineKit, Error, ImageStream, PauseMode, Permit, PermitIssuer,
+    PixelSize, Result, ScreenEvent, ScreenImagesConfig, ScreenRecorder, ScreenRecordingConfig,
+    SessionState, Source,
 };
 use tempfile::TempDir;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
@@ -158,7 +159,12 @@ async fn the_sdk_attaches_the_engine_device_identity_when_the_issuer_asks() {
     let (capture, _events) = capture(&kit, config).await;
     let asked = Arc::new(Mutex::new(Vec::new()));
     capture
-        .authorize("talk", IdentityIssuer { asked: asked.clone() })
+        .authorize(
+            "talk",
+            IdentityIssuer {
+                asked: asked.clone(),
+            },
+        )
         .await
         .unwrap();
     let request = asked.lock().unwrap().first().cloned().unwrap();
