@@ -1,7 +1,7 @@
 import type {
   AudioCapture, AudioCaptureCallback, AudioCaptureConfig, CaptureStatus,
 } from '../../bindings/typescript/capture-types.js';
-import type { EngineAuthorizationRequest, EngineAuthorizationStatus } from '../../bindings/typescript/authorization/contracts.js';
+import type { EngineAuthorizationRequest, EngineAuthorizationStatus, EngineDeviceIdentity } from '../../bindings/typescript/authorization/contracts.js';
 import type { AudioDeviceStatus } from '../../bindings/typescript/audio-devices.js';
 import { validateGainDb } from '../../bindings/typescript/audio-gain.js';
 import { CaptureQueue, type CaptureFrame } from './capture-queue.js';
@@ -124,6 +124,11 @@ export class BrowserCapture implements AudioCapture {
 
   async getAuthorizationStatus(): Promise<EngineAuthorizationStatus> {
     return authorizationStatus(await this.request<NativeAuthorizationStatus>({ operation: 'authorizationStatus' }));
+  }
+
+  async getDeviceIdentity(): Promise<EngineDeviceIdentity> {
+    const native = await this.request<{ os: string; arch: string; engine_version: string; device_id: string }>({ operation: 'deviceIdentity' });
+    return { os: native.os, arch: native.arch, engineVersion: native.engine_version, deviceId: native.device_id };
   }
 
   async invalidateAuthorization(): Promise<void> {
@@ -422,7 +427,7 @@ export class BrowserCapture implements AudioCapture {
   }
 
   async playback(samples: Float32Array, nativeRate: number): Promise<void> {
-    if (this.state !== 'running' || !this.approved()) throw new Error('engine_authorization_required');
+    if (this.state !== 'running' || !this.permitted()) throw new Error('engine_authorization_required');
     if (!Number.isInteger(nativeRate) || nativeRate < 8000 || nativeRate > 192000 || !samples.length || samples.length > 4 * 1024 * 1024 || samples.some((sample) => !Number.isFinite(sample) || Math.abs(sample) > 1)) {
       throw new Error('tellus_playback_invalid_samples');
     }
@@ -430,7 +435,7 @@ export class BrowserCapture implements AudioCapture {
     const cleanup = this.cancelPlayback();
     const playbackEpoch = this.playbackEpoch;
     await cleanup;
-    if (epoch !== this.epoch || playbackEpoch !== this.playbackEpoch || this.state !== 'running' || !this.approved()) return;
+    if (epoch !== this.epoch || playbackEpoch !== this.playbackEpoch || this.state !== 'running' || !this.permitted()) return;
     const buffer = this.context.createBuffer(1, samples.length, nativeRate);
     buffer.copyToChannel(Float32Array.from(samples), 0);
     const source = this.context.createBufferSource();
@@ -484,7 +489,7 @@ export class BrowserCapture implements AudioCapture {
     this.playbackCleanup = (async () => {
       await previous;
       await rendering;
-      if (active && epoch === this.epoch && this.state === 'running' && this.approved()) {
+      if (active && epoch === this.epoch && this.state === 'running' && this.permitted()) {
         await this.request({ operation: 'clearRender' }, epoch);
       }
     })();
@@ -492,7 +497,7 @@ export class BrowserCapture implements AudioCapture {
   }
 
   async playbackEncoded(data: ArrayBuffer): Promise<void> {
-    if (this.state !== 'running' || !this.approved()) throw new Error('engine_authorization_required');
+    if (this.state !== 'running' || !this.permitted()) throw new Error('engine_authorization_required');
     if (!data.byteLength) throw new Error('tellus_playback_empty_audio');
     if (data.byteLength > 16 * 1024 * 1024) throw new Error('tellus_playback_encoded_too_large');
     const epoch = this.epoch;
@@ -588,9 +593,9 @@ export class BrowserCapture implements AudioCapture {
 
   private async deliver(chunks: DeliveredChunk[], epoch: number): Promise<void> {
     for (const item of chunks) {
-      if (epoch !== this.epoch || !this.approved()) return;
+      if (epoch !== this.epoch || !this.permitted()) return;
       const valid = await this.request<boolean>({ operation: 'canDeliver', nativeEpoch: item.epoch, authorizationGeneration: item.authorizationGeneration }, epoch);
-      if (valid && epoch === this.epoch && this.approved()) this.callback?.(null, item.chunk);
+      if (valid && epoch === this.epoch && this.permitted()) this.callback?.(null, item.chunk);
     }
   }
 
@@ -602,6 +607,12 @@ export class BrowserCapture implements AudioCapture {
 
   private approved(): boolean {
     return this.authorizationRemainingMs() > 0;
+  }
+
+  // Authorization is optional: a capture with no permit delivers normally. A permit only gates delivery
+  // once it has been applied, and its expiry is enforced here until watchAuthorization stops the capture.
+  private permitted(): boolean {
+    return !this.approval || this.approved();
   }
 
   private checkInputAuthorization(): void {

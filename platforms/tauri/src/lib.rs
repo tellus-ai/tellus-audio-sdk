@@ -25,7 +25,10 @@ pub use audio::{
 };
 #[cfg(feature = "speech-server")]
 pub use authorization::SpeechServer;
-pub use authorization::{AuthorizationRequest, Permit, PermitIssuer};
+pub use authorization::{
+    AuthorizationRequest, Deployment, DeviceIdentity, EndUser, Identity, Permit, PermitIssuer,
+    ServerContext,
+};
 pub use camera::request_camera_permission;
 pub use error::Error;
 pub use images::{ImageStream, ScreenImage, ScreenImagesConfig};

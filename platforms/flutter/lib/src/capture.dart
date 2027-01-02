@@ -18,11 +18,16 @@ abstract interface class AuthorizableAudioCapture {
 
   /// Applies the wrapped keys and loads their models.
   Future<void> applyModelKeys(List<EngineModelKey> keys);
+
+  /// Engine-reported device identity. When implemented, [attachEngineAuthorization] sends an identity
+  /// payload to the server.
+  Future<EngineDeviceIdentity> getDeviceIdentity();
 }
 
 /// One OS microphone connected to an authorized engine session.
 abstract interface class AudioCapture implements AuthorizableAudioCapture {
-  /// Asks for the microphone permission if needed and starts capture. Needs a valid authorization.
+  /// Asks for the microphone permission if needed and starts capture. A server permit is optional:
+  /// capture runs without one. [attachEngineAuthorization] is only needed when connecting to a server.
   Future<void> start(AudioCaptureCallback callback);
   Future<void> pause();
   Future<void> resume();

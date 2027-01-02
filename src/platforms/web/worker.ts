@@ -91,6 +91,7 @@ async function dispatch(request: WorkerRequest): Promise<unknown> {
   switch (command.operation) {
     case 'authorizationRequest': return native.authorizationRequest(command.conversationId);
     case 'authorizationStatus': return native.json('get_authorization_status');
+    case 'deviceIdentity': return native.json('get_device_identity');
     case 'applyAuthorization': await native.text('apply_authorization', command.token); return native.json('get_authorization_status');
     case 'invalidate': {
       await native.call('invalidate_authorization');

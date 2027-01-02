@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tellus_audio_sdk::{
-    AudioCapture, AudioCaptureConfig, AudioDevice, AudioEvent, AuthorizationRequest, DeviceSource,
-    EngineKit, Error, ImageStream, PauseMode, Permit, PermitIssuer, PixelSize, Result, ScreenEvent,
-    ScreenImagesConfig, ScreenRecorder, ScreenRecordingConfig, SessionState, Source,
+    AudioCapture, AudioCaptureConfig, AudioDevice, AudioEvent, AuthorizationRequest, DeviceIdentity,
+    DeviceSource, EngineKit, Error, ImageStream, PauseMode, Permit, PermitIssuer, PixelSize, Result,
+    ScreenEvent, ScreenImagesConfig, ScreenRecorder, ScreenRecordingConfig, SessionState, Source,
 };
 use tempfile::TempDir;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
@@ -117,6 +117,63 @@ async fn devices_are_listed_without_a_permit() {
 }
 
 #[tokio::test]
+async fn capture_starts_without_a_permit() {
+    let kit = Kit::new();
+    let config = AudioCaptureConfig {
+        mic_enabled: Some(true),
+        ..Default::default()
+    };
+    let (capture, _events) = capture(&kit, config).await;
+    // Authorization is optional: capture starts with no permit and no issuer.
+    capture.start().await.unwrap();
+    capture.stop().await.unwrap();
+}
+
+/// Issues one permit and records what it was asked, and it wants the engine device identity.
+struct IdentityIssuer {
+    asked: Arc<Mutex<Vec<AuthorizationRequest>>>,
+}
+
+impl PermitIssuer for IdentityIssuer {
+    fn wants_device_identity(&self) -> bool {
+        true
+    }
+
+    async fn issue(&self, _conversation: &str, request: &AuthorizationRequest) -> Result<Permit> {
+        self.asked.lock().unwrap().push(request.clone());
+        Ok(Permit {
+            token: "permit".into(),
+            renew_after: Duration::from_secs(3600),
+        })
+    }
+}
+
+#[tokio::test]
+async fn the_sdk_attaches_the_engine_device_identity_when_the_issuer_asks() {
+    let kit = Kit::new();
+    let config = AudioCaptureConfig {
+        mic_enabled: Some(true),
+        ..Default::default()
+    };
+    let (capture, _events) = capture(&kit, config).await;
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    capture
+        .authorize("talk", IdentityIssuer { asked: asked.clone() })
+        .await
+        .unwrap();
+    let request = asked.lock().unwrap().first().cloned().unwrap();
+    assert_eq!(
+        request.device,
+        Some(DeviceIdentity {
+            os: "macos".into(),
+            arch: "arm64".into(),
+            engine_version: "0.4.4".into(),
+            device_id: "device-1".into(),
+        }),
+    );
+}
+
+#[tokio::test]
 async fn mixed_sound_arrives_while_permits_are_renewed() {
     let kit = Kit::new();
     let config = AudioCaptureConfig {
@@ -125,9 +182,6 @@ async fn mixed_sound_arrives_while_permits_are_renewed() {
         ..Default::default()
     };
     let (capture, mut events) = capture(&kit, config).await;
-    let refused = capture.start().await.unwrap_err();
-    assert_eq!(refused.code, "engine_authorization_required");
-
     let permits = Permits::new(3);
     let asked = permits.asked.clone();
     capture.authorize("talk", permits).await.unwrap();

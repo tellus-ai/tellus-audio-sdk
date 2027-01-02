@@ -143,6 +143,44 @@ class EngineAuthorizationStatus {
   final String? connectionId;
 }
 
+/// Device identity the engine reports. The SDK copies it into the identity payload's device fields.
+class EngineDeviceIdentity {
+  const EngineDeviceIdentity({required this.os, required this.arch, required this.engineVersion, required this.deviceId});
+
+  final String os;
+  final String arch;
+  final String engineVersion;
+  final String deviceId;
+}
+
+/// The end user the app is acting for, sent in the identity payload.
+class CaptureEndUser {
+  const CaptureEndUser({required this.subject, this.displayName});
+
+  final String subject;
+  final String? displayName;
+}
+
+/// Which server the capture is connecting to, sent in the identity payload.
+class CaptureServerContext {
+  const CaptureServerContext({required this.deployment, this.serverId});
+
+  /// `public` or `onprem`.
+  final String deployment;
+  final String? serverId;
+}
+
+/// Identity the app supplies for the server. The SDK combines it with the engine device identity and
+/// sends the fixed identity payload in the `audio.authenticate` frame. Every field is optional.
+class CaptureIdentity {
+  const CaptureIdentity({this.appName, this.appVersion, this.endUser, this.serverContext});
+
+  final String? appName;
+  final String? appVersion;
+  final CaptureEndUser? endUser;
+  final CaptureServerContext? serverContext;
+}
+
 class EngineModelKeyRequest {
   const EngineModelKeyRequest({required this.modelId, required this.keyId, required this.publicKey});
 

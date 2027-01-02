@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use tokio::task::AbortHandle;
 
 use crate::process::{Message, Process};
-use crate::{AuthorizationRequest, EngineKit, Error, PermitIssuer, Result};
+use crate::{AuthorizationRequest, DeviceIdentity, EngineKit, Error, PermitIssuer, Result};
 
 /// What to capture. A field that is `None` keeps the engine's default, which is written next to it.
 ///
@@ -377,7 +377,12 @@ async fn renew_permit(
     let request = process
         .call(json!({ "type": "create_authorization_request", "conversationId": conversation_id }))
         .await?;
-    let request = AuthorizationRequest::deserialize(&request).map_err(Error::protocol)?;
+    let mut request = AuthorizationRequest::deserialize(&request).map_err(Error::protocol)?;
+    // The engine device identity is fetched only when the issuer sends an identity payload.
+    if issuer.wants_device_identity() {
+        let device = process.call(json!({ "type": "get_device_identity" })).await?;
+        request.device = Some(DeviceIdentity::deserialize(&device).map_err(Error::protocol)?);
+    }
     let permit = issuer.issue(conversation_id, &request).await?;
     process
         .call(json!({ "type": "apply_authorization", "token": permit.token }))

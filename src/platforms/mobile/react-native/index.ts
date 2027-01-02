@@ -2,7 +2,7 @@ import { NitroModules } from 'react-native-nitro-modules';
 import { gainConfig, validateGainDb } from '../../../bindings/typescript/audio-gain.js';
 import type { TellusCapture } from './TellusCapture.nitro.js';
 import type { AudioCapture, AudioCaptureCallback, AudioCaptureConfig, AudioChunk, CaptureStatus, NativeEngineAssets, RecordingNotificationConfig } from '../../../bindings/typescript/capture-types.js';
-import type { EngineAuthorizationRequest, EngineAuthorizationStatus, EngineModelKey, EngineModelKeyRequest } from '../../../bindings/typescript/authorization/contracts.js';
+import type { EngineAuthorizationRequest, EngineAuthorizationStatus, EngineDeviceIdentity, EngineModelKey, EngineModelKeyRequest } from '../../../bindings/typescript/authorization/contracts.js';
 import type { AudioDeviceListResult, AudioDeviceSource, AudioDeviceStatus } from '../../../bindings/typescript/audio-devices.js';
 
 export type { AudioCapture, AudioCaptureCallback, AudioCaptureConfig, AudioCaptureEngineError, AudioChunk, CaptureStatus, NativeEngineAssets, RecordingNotificationConfig, VADConfig, AutoGainControlConfig } from '../../../bindings/typescript/capture-types.js';
@@ -10,6 +10,11 @@ export type { AudioDeviceInfo, AudioDeviceListResult, AudioDeviceOperationError,
 export { SpeechDetector } from './speech-detector.js';
 export type { NativeSpeechDetectorAssets, SpeechDetectionCallback } from './speech-detector.js';
 export type { SpeechDetectionEvent } from '../../../bindings/typescript/speech-detection.js';
+export { attachEngineAuthorization } from '../../../bindings/typescript/authorization/realtime.js';
+export type {
+  AuthorizableAudioCapture, CaptureIdentity, EngineAuthorizationController, EngineAuthorizationOptions,
+  EngineAuthorizationRequest, EngineAuthorizationSocket, EngineAuthorizationStatus, EngineDeviceIdentity,
+} from '../../../bindings/typescript/authorization/contracts.js';
 
 /** Lists the devices the OS currently exposes. Does not request permission or start capture. */
 export async function listAudioDevices(source: AudioDeviceSource): Promise<AudioDeviceListResult> {
@@ -194,6 +199,11 @@ class NativeAudioCapture implements AudioCapture {
   async getAuthorizationStatus(): Promise<EngineAuthorizationStatus> {
     await this.ready;
     return authorizationStatus(await this.native.getAuthorizationStatus());
+  }
+  async getDeviceIdentity(): Promise<EngineDeviceIdentity> {
+    await this.ready;
+    const native = JSON.parse(await this.native.getDeviceIdentity());
+    return { os: native.os, arch: native.arch, engineVersion: native.engine_version, deviceId: native.device_id };
   }
   invalidateAuthorization(): void {
     ++this.controlRevision;

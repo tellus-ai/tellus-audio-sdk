@@ -318,6 +318,29 @@ test('a denoise toggle keeps the capture epoch and in-flight captures', async ()
   await capture.dispose();
 });
 
+test('capture delivers chunks without a server permit (authorization is optional)', async () => {
+  const output = { epoch: '1', authorizationGeneration: '1', chunk: {
+    data: { microphone: new Uint8Array([1]) }, sampleCount: 320, validSampleCount: 320,
+  } };
+  const { capture, permissions, nodes } = environment({ capture: () => [output], canDeliver: () => true });
+  const received = [];
+  const starting = capture.start((error, chunk) => received.push({ error, chunk }));
+  await flush();
+  permissions[0](stream());
+  await starting;
+  nodes[0].port.onmessage({ data: { samples: new Float32Array(128), nativeRate: 48000, timestamp: 1, epoch: 0, generation: 0 } });
+  await flush();
+  assert.equal(received.length, 1, 'a chunk is delivered even though applyAuthorization was never called');
+  assert.equal(received[0].error, null);
+  await capture.dispose();
+});
+
+test('getDeviceIdentity maps the engine device fields', async () => {
+  const { capture } = environment({ deviceIdentity: () => ({ os: 'macos', arch: 'arm64', engine_version: '0.4.4', device_id: 'device-1' }) });
+  assert.deepEqual(await capture.getDeviceIdentity(), { os: 'macos', arch: 'arm64', engineVersion: '0.4.4', deviceId: 'device-1' });
+  await capture.dispose();
+});
+
 // Mutation to catch: if the worker drops denoise from its stale-epoch exemption (worker.ts, mirrored by the Worker model below), the epoch the
 // same-tick pause cut makes the worker drop the toggle and the requested state stays as it was, so this goes RED.
 test('an unawaited denoise toggle followed by pause in the same tick is still applied in call order', async () => {

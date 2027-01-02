@@ -9,6 +9,8 @@ export interface TellusCapture extends HybridObject<{ ios: 'c++'; android: 'c++'
   createAuthorizationRequest(conversationId: string): Promise<string>;
   applyAuthorization(token: string): Promise<string>;
   getAuthorizationStatus(): Promise<string>;
+  /** JSON { os, arch, engine_version, device_id } the engine reports for the server identity payload. */
+  getDeviceIdentity(): Promise<string>;
   invalidateAuthorization(): void;
   createModelKeyRequest(): Promise<string>;
   inspectModelFile(path: string): Promise<string>;

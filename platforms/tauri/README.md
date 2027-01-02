@@ -63,11 +63,13 @@ let capture = AudioCapture::create(&kit, &config, |event| match event {
     _ => {}
 })
 .await?;
+// Authorization is optional: capture.start() works without this line.
 capture.authorize("conversation-1", SpeechServer::new(server_url, user_token)).await?;
 capture.start().await?;
 ```
 
-- The engine opens no microphone or speaker without a permit. `authorize` gets one and renews it until the capture is dropped. Implement `PermitIssuer` to get permits through your own server. Never put a company API key in an app.
+- Authorization is optional. `start` opens the microphone and speaker without a permit. `authorize` is only needed when connecting to a server; it gets a permit and renews it until the capture is dropped. Implement `PermitIssuer` to get permits through your own server. Never put a company API key in an app.
+- To send device and user identity to the server, build the issuer with an identity: `SpeechServer::new(url, token).with_identity(Identity { app_name: Some("MuON".into()), app_version: Some(version), end_user: Some(EndUser { subject, display_name }), server_context: Some(ServerContext { deployment: Deployment::Onprem, server_id }) })`. The SDK fills `device.{os,arch,engine_version,device_id}` from the engine; the app supplies the rest. Identity is optional and only sent when set.
 - `AudioCapture::devices` lists devices without a permit.
 - `AudioCapture::command` sends the other commands of the audio host protocol, such as `get_status` and the `close_talk` settings.
 - The engine turns the microphone's OS input volume up to the maximum while the microphone is open and restores it afterwards. This crate cannot turn that off yet.

@@ -18,7 +18,7 @@ export type { BrowserMicrophoneDriver } from './microphone-fallback.js';
 export type { BrowserMicrophoneError, BrowserMicrophoneFrame, BrowserMicrophoneRequest } from './renderer-contracts.js';
 import { prepareEngineRuntime } from './runtime/engine-runtime.js';
 import { waitForCaptureTransition } from './capture-transition.js';
-import type { EngineAuthorizationRequest, EngineAuthorizationStatus } from '../../../bindings/typescript/authorization/contracts.js';
+import type { EngineAuthorizationRequest, EngineAuthorizationStatus, EngineDeviceIdentity } from '../../../bindings/typescript/authorization/contracts.js';
 
 export interface AudioProcessingConfig {
   /**
@@ -968,6 +968,10 @@ export class AudioCapture {
     return this.#native.getAuthorizationStatus();
   }
 
+  getDeviceIdentity(): EngineDeviceIdentity {
+    return this.#native.getDeviceIdentity();
+  }
+
   invalidateAuthorization(): void {
     this.#requireAuthorizationSupport();
     this.#transition++;
@@ -1546,6 +1550,6 @@ export const initLogging: (levelOrOptions?: string | null | EngineLoggingOptions
 
 export { attachEngineAuthorization } from '../../../bindings/typescript/authorization/realtime.js';
 export type {
-  AuthorizableAudioCapture, EngineAuthorizationController, EngineAuthorizationOptions,
-  EngineAuthorizationRequest, EngineAuthorizationSocket, EngineAuthorizationStatus,
+  AuthorizableAudioCapture, CaptureIdentity, EngineAuthorizationController, EngineAuthorizationOptions,
+  EngineAuthorizationRequest, EngineAuthorizationSocket, EngineAuthorizationStatus, EngineDeviceIdentity,
 } from '../../../bindings/typescript/authorization/contracts.js';

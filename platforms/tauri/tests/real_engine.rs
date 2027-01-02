@@ -14,15 +14,16 @@ fn kit() -> EngineKit {
 
 #[tokio::test]
 #[ignore = "needs an installed engine"]
-async fn devices_are_listed_and_sound_needs_a_permit() {
+async fn devices_are_listed_and_sound_starts_without_a_permit() {
     for source in [DeviceSource::Microphone, DeviceSource::SystemAudio] {
         let devices = AudioCapture::devices(&kit(), source).await.unwrap();
         println!("{source:?}: {} devices", devices.len());
     }
     let config = AudioCaptureConfig::default();
     let capture = AudioCapture::create(&kit(), &config, |_| {}).await.unwrap();
-    let refused = capture.start().await.unwrap_err();
-    assert_eq!(refused.code, "engine_authorization_required");
+    // Authorization is optional: capture starts with no permit.
+    capture.start().await.unwrap();
+    capture.stop().await.unwrap();
 }
 
 #[tokio::test]

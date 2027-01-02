@@ -163,6 +163,18 @@ class _NativeAudioCapture implements AudioCapture {
   Future<EngineAuthorizationStatus> getAuthorizationStatus() => _authorizationStatus('getAuthorizationStatus');
 
   @override
+  Future<EngineDeviceIdentity> getDeviceIdentity() async {
+    await _ready;
+    final identity = await _callJson('getDeviceIdentity');
+    return EngineDeviceIdentity(
+      os: identity['os'] as String,
+      arch: identity['arch'] as String,
+      engineVersion: identity['engine_version'] as String,
+      deviceId: identity['device_id'] as String,
+    );
+  }
+
+  @override
   void invalidateAuthorization() {
     ++_controlRevision;
     _receiving = false;
