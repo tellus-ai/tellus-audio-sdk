@@ -18,6 +18,7 @@ import { MicrophoneFallbackController, validateMicrophoneFallbackConfig, type Br
 import type { BrowserMicrophoneError } from './renderer-contracts.js';
 export type { BrowserMicrophoneDriver } from './microphone-fallback.js';
 export type { BrowserMicrophoneError, BrowserMicrophoneFrame, BrowserMicrophoneRequest } from './renderer-contracts.js';
+import { readHardware } from './hardware.js';
 import { prepareEngineRuntime } from './runtime/engine-runtime.js';
 import { waitForCaptureTransition } from './capture-transition.js';
 import type { EngineAuthorizationRequest, EngineAuthorizationStatus } from '../../../bindings/typescript/authorization/contracts.js';
@@ -1568,8 +1569,11 @@ const ARCH_NAMES: Partial<Record<string, string>> = { arm64: 'aarch64', x64: 'x8
 
 /**
  * Tells the server which app, device and user this `/v1/audio` connection belongs to. It sends one message when the
- * socket is open, needs no permit, and gets no answer. Call it once for each connection.
+ * socket is open and the hardware values are read, needs no permit, and gets no answer. Call it once for each connection.
+ * The message holds the serial number and the hardware UUID of this computer.
  */
 export function identifyClient(socket: IdentifyClientSocket, options: IdentifyClientOptions = {}): void {
-  sendClientIdentity(socket, { os: OS_NAMES[osPlatform()], arch: ARCH_NAMES[osArch()] }, options);
+  // A socket that has closed in the meantime never opens again, so nothing is sent on it.
+  void readHardware(osPlatform()).then(hardware =>
+    sendClientIdentity(socket, { os: OS_NAMES[osPlatform()], arch: ARCH_NAMES[osArch()], ...hardware }, options));
 }

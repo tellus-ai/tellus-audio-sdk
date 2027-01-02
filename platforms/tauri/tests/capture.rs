@@ -118,14 +118,14 @@ async fn devices_are_listed_without_a_permit() {
 }
 
 #[tokio::test]
-async fn capture_starts_without_a_permit() {
+async fn the_crate_asks_for_no_permit_before_a_start() {
     let kit = Kit::new();
     let config = AudioCaptureConfig {
         mic_enabled: Some(true),
         ..Default::default()
     };
     let (capture, _events) = capture(&kit, config).await;
-    // Authorization is optional: capture starts with no permit and no issuer.
+    // The crate asks for no permit. The fake engine does not either, but the real engine 0.5.4 refuses to start.
     capture.start().await.unwrap();
     capture.stop().await.unwrap();
 }
@@ -134,20 +134,32 @@ async fn capture_starts_without_a_permit() {
 async fn the_device_identity_follows_the_configuration_and_later_changes() {
     let kit = Kit::new();
     let (microphone, _events) = capture(&kit, AudioCaptureConfig::default()).await;
+    // A failed comparison prints both sides, so the hardware values stay out of it. `tests/hardware.rs` checks them.
+    let identity = |capture: &AudioCapture| DeviceIdentity {
+        serial_number: None,
+        hardware_uuid: None,
+        manufacturer: None,
+        model: None,
+        ..capture.device_identity()
+    };
     let expected = |features: &[&str]| DeviceIdentity {
         os: std::env::consts::OS.into(),
         arch: std::env::consts::ARCH.into(),
         engine_version: "1.2.3".into(),
         engine_features: features.iter().map(|feature| (*feature).into()).collect(),
+        serial_number: None,
+        hardware_uuid: None,
+        manufacturer: None,
+        model: None,
     };
-    assert_eq!(microphone.device_identity(), expected(&["denoise"]));
+    assert_eq!(identity(&microphone), expected(&["denoise"]));
     microphone.set_denoise_enabled(false).await.unwrap();
-    assert_eq!(microphone.device_identity(), expected(&[]));
+    assert_eq!(identity(&microphone), expected(&[]));
     microphone
         .command(json!({ "type": "set_vad_enabled", "enabled": true }))
         .await
         .unwrap();
-    assert_eq!(microphone.device_identity(), expected(&["vad"]));
+    assert_eq!(identity(&microphone), expected(&["vad"]));
 
     let config = AudioCaptureConfig {
         speaker_enabled: Some(true),
@@ -155,10 +167,7 @@ async fn the_device_identity_follows_the_configuration_and_later_changes() {
         ..Default::default()
     };
     let (both, _events) = capture(&kit, config).await;
-    assert_eq!(
-        both.device_identity().engine_features,
-        ["denoise", "vad", "aec"]
-    );
+    assert_eq!(identity(&both).engine_features, ["denoise", "vad", "aec"]);
     let config = AudioCaptureConfig {
         mic_enabled: Some(false),
         speaker_enabled: Some(true),
@@ -166,7 +175,7 @@ async fn the_device_identity_follows_the_configuration_and_later_changes() {
         ..Default::default()
     };
     let (speaker, _events) = capture(&kit, config).await;
-    assert_eq!(speaker.device_identity(), expected(&[]));
+    assert_eq!(identity(&speaker), expected(&[]));
 
     let asked = kit.commands();
     assert!(
@@ -176,12 +185,43 @@ async fn the_device_identity_follows_the_configuration_and_later_changes() {
     );
 }
 
+/// The message without the hardware values of this computer, which a failed comparison would print.
+fn without_hardware(mut message: Value) -> Value {
+    let device = message["device"].as_object_mut().unwrap();
+    for field in ["serial_number", "hardware_uuid", "manufacturer", "model"] {
+        device.remove(field);
+    }
+    message
+}
+
+#[tokio::test]
+async fn the_device_identity_and_the_message_hold_the_same_hardware_values() {
+    let kit = Kit::new();
+    let (capture, _events) = capture(&kit, AudioCaptureConfig::default()).await;
+    let identity = capture.device_identity();
+    let client = ClientIdentity::default();
+    for message in [
+        client_identify_message(&client, Some(&capture)),
+        client_identify_message(&client, None),
+    ] {
+        for (field, value) in [
+            ("serial_number", &identity.serial_number),
+            ("hardware_uuid", &identity.hardware_uuid),
+            ("manufacturer", &identity.manufacturer),
+            ("model", &identity.model),
+        ] {
+            let same = message["device"].get(field).and_then(Value::as_str) == value.as_deref();
+            assert!(same, "{field} differs");
+        }
+    }
+}
+
 #[test]
 fn an_app_without_the_engine_identifies_itself_without_an_engine_block() {
     let message = client_identify_message(&ClientIdentity::default(), None);
     let device = json!({ "os": std::env::consts::OS, "arch": std::env::consts::ARCH });
     assert_eq!(
-        message,
+        without_hardware(message),
         json!({ "type": "client.identify", "version": 1, "device": device })
     );
 }
@@ -200,7 +240,7 @@ async fn the_identify_message_carries_the_app_the_user_and_the_engine() {
         }),
     };
     assert_eq!(
-        client_identify_message(&client, Some(&capture)),
+        without_hardware(client_identify_message(&client, Some(&capture))),
         json!({
             "type": "client.identify",
             "version": 1,

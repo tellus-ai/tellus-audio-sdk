@@ -614,8 +614,9 @@ export class BrowserCapture implements AudioCapture {
     return this.authorizationRemainingMs() > 0;
   }
 
-  // Authorization is optional: a capture with no permit delivers normally. A permit only gates delivery
-  // once it has been applied, and its expiry is enforced here until watchAuthorization stops the capture.
+  // This wrapper does not block a capture with no permit. The pinned engine 0.5.4 does: it refuses with
+  // engine_authorization_required until an engine release lifts that. Here a permit gates delivery only once it has
+  // been applied, and its expiry is enforced here until watchAuthorization stops the capture.
   private permitted(): boolean {
     return !this.approval || this.approved();
   }

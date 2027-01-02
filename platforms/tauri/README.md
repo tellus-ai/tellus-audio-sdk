@@ -63,12 +63,12 @@ let capture = AudioCapture::create(&kit, &config, |event| match event {
     _ => {}
 })
 .await?;
-// Authorization is optional: capture.start() works without this line.
+// Engine 0.5.4 does not start without a permit.
 capture.authorize("conversation-1", SpeechServer::new(server_url, user_token)).await?;
 capture.start().await?;
 ```
 
-- Authorization is optional. `start` opens the microphone and speaker without a permit. `authorize` is only needed when connecting to a server; it gets a permit and renews it until the capture is dropped. Implement `PermitIssuer` to get permits through your own server. Never put a company API key in an app.
+- The pinned engine 0.5.4 opens no microphone or speaker without a permit: `start` fails with `engine_authorization_required`. Starting without a permit needs an engine release that lifts this requirement; the crate itself does not ask for one. `authorize` gets a permit and renews it until the capture is dropped. Implement `PermitIssuer` to get permits through your own server. Never put a company API key in an app.
 - `AudioCapture::devices` lists devices without a permit.
 - `AudioCapture::command` sends the other commands of the audio host protocol, such as `get_status` and the `close_talk` settings.
 - The engine turns the microphone's OS input volume up to the maximum while the microphone is open and restores it afterwards. This crate cannot turn that off yet.
@@ -90,10 +90,23 @@ let message = client_identify_message(&client, Some(&capture));
 socket.send(message.to_string()).await?;
 ```
 
-- Every field is optional. The crate fills the OS and the CPU architecture.
+- Every field is optional. The crate fills the OS, the CPU architecture and the hardware values below.
 - `device_id` is sent only when the app sets one. The crate neither creates nor stores a device ID.
 - Pass `None` instead of the capture when the app does not use the engine. The message then has no `engine`.
-- `AudioCapture::device_identity` returns the OS, the architecture, the version of the running engine and the features that are on. It needs no permit and no server. `denoise` and `vad` follow the configuration and later `set_denoise_enabled` and `set_vad_enabled` commands. The engine cancels echo when it captures the microphone and the speaker together, so `aec` is on only then.
+- `AudioCapture::device_identity` returns the OS, the architecture, the hardware values, the version of the running engine and the features that are on. It needs no permit and no server. `denoise` and `vad` follow the configuration and later `set_denoise_enabled` and `set_vad_enabled` commands. The engine cancels echo when it captures the microphone and the speaker together, so `aec` is on only then.
+
+The crate reads these hardware values, so that the server can tell computers apart. They go into `device` of the message as they are, without hashing, and to the server only when the app sends the message.
+
+| Field | macOS | Windows |
+|---|---|---|
+| `serial_number` | `IOPlatformSerialNumber` | SMBIOS System Information, Serial Number |
+| `hardware_uuid` | `IOPlatformUUID` | SMBIOS System Information, UUID |
+| `manufacturer` | `Apple` | SMBIOS System Information, Manufacturer |
+| `model` | `hw.model` | SMBIOS System Information, Product Name |
+
+- Reading them needs no administrator rights. A value that cannot be read is left out, and the rest is still sent.
+- On a self-built PC the serial number can be a placeholder such as `To be filled by O.E.M.`. It is sent unchanged; use `hardware_uuid` there.
+- The crate logs none of these values. The message and `DeviceIdentity` hold the serial number and the UUID, so keep both out of the app's logs.
 
 ### Screen and camera recording
 

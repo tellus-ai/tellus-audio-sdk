@@ -189,7 +189,7 @@ identifyClient(
 ```
 
 - Every value is optional. The plugin fills the OS and the CPU architecture.
-- `deviceId` is sent only when the app passes one. The plugin neither creates nor stores a device ID.
+- `deviceId` is sent only when the app passes one. The plugin neither creates nor stores a device ID. It does not read or send hardware values such as the serial number, so `deviceId` is the only value that tells devices apart.
 - With `capture`, the message also has the engine version and the features that are on at that moment (`capture.engineFeatures`: `denoise`, `vad`, `aec`). Leave it out when the app does not use the engine.
 
 ### Chunks

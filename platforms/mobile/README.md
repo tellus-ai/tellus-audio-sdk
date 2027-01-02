@@ -54,7 +54,7 @@ identifyClient(socket, {
 ```
 
 - 모든 값은 생략할 수 있습니다. 서버는 답하지 않습니다.
-- `deviceId`는 앱이 넘길 때만 보냅니다. SDK는 기기 ID를 만들거나 저장하지 않습니다.
+- `deviceId`는 앱이 넘길 때만 보냅니다. SDK는 기기 ID를 만들거나 저장하지 않습니다. 일련번호 같은 하드웨어 정보는 읽거나 보내지 않으므로, 기기를 구분하는 값은 `deviceId`뿐입니다.
 - OS는 SDK가 채웁니다. CPU 종류는 iOS에서만 채웁니다. React Native가 Android의 CPU 종류를 알려 주지 않습니다.
 - `capture`를 넘기면 엔진 버전과 그때 켜져 있는 기능(`capture.getEngineFeatures()`: `denoise`, `vad`, `aec`)을 보냅니다. 엔진을 쓰지 않는 앱은 생략하세요.
 

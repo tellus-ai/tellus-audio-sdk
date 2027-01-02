@@ -11,6 +11,7 @@ mod audio;
 mod authorization;
 mod camera;
 mod error;
+mod hardware;
 mod identity;
 mod images;
 #[cfg(feature = "installer")]

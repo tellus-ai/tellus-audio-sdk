@@ -40,11 +40,13 @@ Desktop은 OS·CPU에 맞는 엔진을 선택합니다. Web은 웹 엔진만 설
 
 | 대상 | 함수 | SDK가 채우는 값 |
 | --- | --- | --- |
-| [Desktop](platforms/desktop/README.md#연결할-때-앱-알리기) | `identifyClient(socket, options)` | `os`, `arch`, 엔진 버전과 기능 |
+| [Desktop](platforms/desktop/README.md#연결할-때-앱-알리기) | `identifyClient(socket, options)` | `os`, `arch`, 하드웨어 정보, 엔진 버전과 기능 |
 | [Web](platforms/web/README.md#연결할-때-앱-알리기) | `identifyClient(socket, options)` | `os`, 엔진 버전과 기능. 브라우저는 `arch`를 알려 주지 않습니다 |
 | [Mobile](platforms/mobile/README.md#연결할-때-앱-알리기) | `identifyClient(socket, options)` | `os`, 엔진 버전과 기능. `arch`는 iOS만 |
 | [Flutter](platforms/flutter/README.md#identify-the-connection) | `identifyClient(socket, ...)` | `os`, `arch`, 엔진 버전과 기능 |
-| [Tauri](platforms/tauri/README.md#identify-the-connection) | `client_identify_message(client, capture)` | `os`, `arch`, 엔진 버전과 기능. 보내는 것은 앱이 합니다 |
+| [Tauri](platforms/tauri/README.md#identify-the-connection) | `client_identify_message(client, capture)` | `os`, `arch`, 하드웨어 정보, 엔진 버전과 기능. 보내는 것은 앱이 합니다 |
+
+하드웨어 정보는 일련번호, 하드웨어 UUID, 제조사, 모델입니다. Desktop과 Tauri가 macOS와 Windows에서 읽어 메시지의 `device`에 그대로 넣고, 앱이 연결한 서버로만 보냅니다. Web·Mobile·Flutter는 하드웨어 정보를 읽거나 보내지 않고, 앱이 넘긴 기기 ID만 보냅니다.
 
 기기 ID는 앱이 넘길 때만 보냅니다. SDK는 기기 ID를 만들거나 저장하지 않습니다.
 

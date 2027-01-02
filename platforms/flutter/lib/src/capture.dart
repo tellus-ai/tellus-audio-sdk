@@ -22,8 +22,9 @@ abstract interface class AuthorizableAudioCapture {
 
 /// One OS microphone connected to an authorized engine session.
 abstract interface class AudioCapture implements AuthorizableAudioCapture {
-  /// Asks for the microphone permission if needed and starts capture. A server permit is optional:
-  /// capture runs without one. [attachEngineAuthorization] is only needed when connecting to a server.
+  /// Asks for the microphone permission if needed and starts capture. The pinned engine 0.5.4 refuses with
+  /// `engine_authorization_required` until [attachEngineAuthorization] has applied a server permit. Starting
+  /// without one needs an engine release that lifts this requirement.
   Future<void> start(AudioCaptureCallback callback);
   Future<void> pause();
   Future<void> resume();

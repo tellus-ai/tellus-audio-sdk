@@ -11,7 +11,9 @@ use serde_json::{Value, json};
 use tokio::task::AbortHandle;
 
 use crate::process::{Message, Process};
-use crate::{AuthorizationRequest, DeviceIdentity, EngineKit, Error, PermitIssuer, Result};
+use crate::{
+    AuthorizationRequest, DeviceIdentity, EngineKit, Error, PermitIssuer, Result, hardware,
+};
 
 /// What to capture. A field that is `None` keeps the engine's default, which is written next to it.
 ///
@@ -299,13 +301,15 @@ impl AudioCapture {
         Ok(())
     }
 
-    /// The computer and the engine behind this capture. It needs no permit and no server.
+    /// The computer and the engine behind this capture. It needs no permit and no server. It reads the hardware values
+    /// from the OS each time, and a value the OS does not give is `None`.
     pub fn device_identity(&self) -> DeviceIdentity {
         let features = [
             ("denoise", self.denoise.load(Ordering::Relaxed)),
             ("vad", self.vad.load(Ordering::Relaxed)),
             ("aec", self.aec),
         ];
+        let hardware = hardware::read();
         DeviceIdentity {
             os: std::env::consts::OS.into(),
             arch: std::env::consts::ARCH.into(),
@@ -315,6 +319,10 @@ impl AudioCapture {
                 .filter(|(_, on)| *on)
                 .map(|(name, _)| name.into())
                 .collect(),
+            serial_number: hardware.serial_number,
+            hardware_uuid: hardware.hardware_uuid,
+            manufacturer: hardware.manufacturer,
+            model: hardware.model,
         }
     }
 

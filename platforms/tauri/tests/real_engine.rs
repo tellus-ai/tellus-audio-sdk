@@ -13,7 +13,7 @@ fn kit() -> EngineKit {
 }
 
 #[tokio::test]
-#[ignore = "needs an installed engine"]
+#[ignore = "needs an installed engine newer than 0.5.4 that starts without a permit"]
 async fn devices_are_listed_and_sound_starts_without_a_permit() {
     for source in [DeviceSource::Microphone, DeviceSource::SystemAudio] {
         let devices = AudioCapture::devices(&kit(), source).await.unwrap();
@@ -21,7 +21,7 @@ async fn devices_are_listed_and_sound_starts_without_a_permit() {
     }
     let config = AudioCaptureConfig::default();
     let capture = AudioCapture::create(&kit(), &config, |_| {}).await.unwrap();
-    // Authorization is optional: capture starts with no permit.
+    // Engine 0.5.4 refuses with `engine_authorization_required`. This needs a release that lifts the requirement.
     capture.start().await.unwrap();
     capture.stop().await.unwrap();
 }
