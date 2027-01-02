@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
 import * as audioGain from '../../../../platforms/mobile/runtime/bindings/typescript/audio-gain.js';
+import * as clientIdentity from '../../../../platforms/mobile/runtime/bindings/typescript/client-identity.js';
 
 // React Native SpeechDetector를 불러오고 Nitro 객체만 double로 바꾼다. double은 감지기 spec의 메서드만 갖고, 그 밖의 접근은 기록한다.
 function fixture({ loadError } = {}) {
@@ -26,6 +27,9 @@ function fixture({ loadError } = {}) {
     new Function('exports', 'require', 'module', code)(module.exports, name => {
       if (name === './speech-detector.js') return load('./speech-detector.ts');
       if (name === '../../../bindings/typescript/audio-gain.js') return audioGain;
+      if (name === '../../../bindings/typescript/authorization/realtime.js') return { attachEngineAuthorization: () => {} };
+      if (name === '../../../bindings/typescript/client-identity.js') return clientIdentity;
+      if (name === 'react-native') return { Platform: { OS: 'ios' } };
       assert.equal(name, 'react-native-nitro-modules');
       return { NitroModules: { createHybridObject: name => { created.push(name); return native; } } };
     }, module);

@@ -11,6 +11,8 @@ mod audio;
 mod authorization;
 mod camera;
 mod error;
+mod hardware;
+mod identity;
 mod images;
 #[cfg(feature = "installer")]
 pub mod installer;
@@ -28,6 +30,7 @@ pub use authorization::SpeechServer;
 pub use authorization::{AuthorizationRequest, Permit, PermitIssuer};
 pub use camera::request_camera_permission;
 pub use error::Error;
+pub use identity::{ClientIdentity, DeviceIdentity, EndUser, client_identify_message};
 pub use images::{ImageStream, ScreenImage, ScreenImagesConfig};
 pub use kit::EngineKit;
 pub use screen::{

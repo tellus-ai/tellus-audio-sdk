@@ -12,6 +12,10 @@ for (const platform of ['desktop', 'web', 'mobile', 'flutter']) {
 const flutter = path.join(root, 'platforms', 'flutter');
 const pubspecVersion = /^version:[ \t]*(\S+)/m.exec(fs.readFileSync(path.join(flutter, 'pubspec.yaml'), 'utf8'))?.[1];
 if (pubspecVersion !== release.sdkVersion) throw new Error('flutter pubspec version differs from pinned SDK version');
+// identifyClient names the engine version, so the sources carry it.
+for (const source of ['src/bindings/typescript/engine-version.ts', 'platforms/flutter/lib/src/engine_version.dart']) {
+  if (!fs.readFileSync(path.join(root, source), 'utf8').includes(`'${release.nativeEngineVersion}'`)) throw new Error(`${source} differs from the pinned engine version`);
+}
 // Sources of the React Native package that the Flutter plugin also compiles.
 const flutterSharedSources = [
   ...['AudioDevice.hpp', 'CaptureSession.hpp', 'CaptureSession.cpp', 'CaptureWorker.hpp', 'CaptureWorker.cpp', 'InputHold.hpp', 'InputHold.cpp',

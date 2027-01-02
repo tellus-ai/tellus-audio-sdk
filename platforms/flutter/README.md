@@ -173,6 +173,25 @@ class AudioSocket implements EngineAuthorizationSocket {
 // final socket = AudioSocket(webSocket, frames);
 ```
 
+### Identify the connection
+
+`identifyClient` tells the server which app, device and user a `/v1/audio` connection belongs to. It sends one message at once, so call it when the socket has opened, once for each connection. It needs no permit and works without `attachEngineAuthorization`. The server does not answer.
+
+```dart
+identifyClient(
+  socket,
+  appName: 'My App',
+  appVersion: '1.0.0',
+  deviceId: deviceId, // An ID your app made for this device.
+  endUser: ClientEndUser(subject: userId, displayName: userName),
+  capture: capture, // The capture whose sound goes to this connection.
+);
+```
+
+- Every value is optional. The plugin fills the OS and the CPU architecture.
+- `deviceId` is sent only when the app passes one. The plugin neither creates nor stores a device ID. It does not read or send hardware values such as the serial number, so `deviceId` is the only value that tells devices apart.
+- With `capture`, the message also has the engine version and the features that are on at that moment (`capture.engineFeatures`: `denoise`, `vad`, `aec`). Leave it out when the app does not use the engine.
+
 ### Chunks
 
 Each chunk is 20 ms of mono audio. `AudioChunk.data` is one Opus packet by default (Opus at 16 kHz). Set `AudioCaptureConfig.codec` to `pcm_s16le` or `pcm_f32le` for PCM, and `sampleRate` to another rate: Opus accepts 8000, 12000, 16000, 24000 and 48000. `bitrateBps` sets the Opus bitrate; it is not allowed with PCM.

@@ -14,7 +14,7 @@
 
 The Flutter plugin is not published to npm or pub.dev. Apps add it as a git dependency on this repository (`url: https://github.com/tellus-ai/tellus-audio-sdk`, `ref: v<version>`, `path: platforms/flutter`), run `flutter pub get`, and install the engine with `dart run tellus_audio_sdk:install`. Building the SDK and Node.js are not needed. See the [Flutter README](platforms/flutter/README.md#install).
 
-Tauri용 Rust 크레이트도 npm이나 crates.io에 배포하지 않고 이 저장소를 Cargo git 의존성으로 씁니다. 앱과 설치 모두 Node.js가 필요 없습니다. SDK 버전을 올릴 때 `platforms/tauri/Cargo.toml`의 버전도 함께 올립니다.
+Tauri용 Rust 크레이트도 npm이나 crates.io에 배포하지 않고 이 저장소를 Cargo git 의존성으로 씁니다. 앱과 설치 모두 Node.js가 필요 없습니다. SDK 버전을 올릴 때 `platforms/tauri/Cargo.toml`의 버전도 함께 올립니다. 엔진 버전을 올릴 때는 `src/bindings/typescript/engine-version.ts`와 `platforms/flutter/lib/src/engine_version.dart`도 함께 올립니다. `release-assets.json`과 다르면 빌드가 실패합니다.
 
 ## 설치
 
@@ -33,6 +33,22 @@ Desktop은 OS·CPU에 맞는 엔진을 선택합니다. Web은 웹 엔진만 설
 - 승인과 설정이 유효한 캡처가 시작되면 모든 시작 대기 중·실행 중 감지기를 종료하고 마이크가 해제된 뒤 캡처 입력을 엽니다. 캡처는 시작·실행·일시정지 중 우선권을 유지합니다. 승인 또는 설정 검증에 실패한 캡처는 기존 감지기를 유지합니다.
 - 실행 중 선점되면 callback에 `speech_detection_preempted_by_capture` 오류가 한 번 전달되고 이벤트는 생략됩니다. 시작 대기 중 선점되거나 캡처가 이미 우선권을 가진 경우 callback 호출 없이 같은 오류로 `start`가 실패합니다. Desktop은 동기 예외, Web·React Native는 Promise 거부로 알립니다.
 - 캡처 종료 후 감지하려면 앱에서 `start`를 다시 호출하세요. `stop`이나 `dispose` 후 도착한 이벤트는 버립니다.
+
+## 연결할 때 앱 알리기
+
+어떤 앱과 기기, 사용자가 어느 엔진으로 연결했는지 서버에 알립니다. 소켓이 열리면 `client.identify` 메시지를 한 번 보냅니다. 서버는 답하지 않습니다. 실행 승인과 무관하며, 엔진을 쓰지 않는 앱도 보낼 수 있습니다.
+
+| 대상 | 함수 | SDK가 채우는 값 |
+| --- | --- | --- |
+| [Desktop](platforms/desktop/README.md#연결할-때-앱-알리기) | `identifyClient(socket, options)` | `os`, `arch`, 하드웨어 정보, 엔진 버전과 기능 |
+| [Web](platforms/web/README.md#연결할-때-앱-알리기) | `identifyClient(socket, options)` | `os`, 엔진 버전과 기능. 브라우저는 `arch`를 알려 주지 않습니다 |
+| [Mobile](platforms/mobile/README.md#연결할-때-앱-알리기) | `identifyClient(socket, options)` | `os`, 엔진 버전과 기능. `arch`는 iOS만 |
+| [Flutter](platforms/flutter/README.md#identify-the-connection) | `identifyClient(socket, ...)` | `os`, `arch`, 엔진 버전과 기능 |
+| [Tauri](platforms/tauri/README.md#identify-the-connection) | `client_identify_message(client, capture)` | `os`, `arch`, 하드웨어 정보, 엔진 버전과 기능. 보내는 것은 앱이 합니다 |
+
+하드웨어 정보는 일련번호, 하드웨어 UUID, 제조사, 모델입니다. Desktop과 Tauri가 macOS와 Windows에서 읽어 메시지의 `device`에 그대로 넣고, 앱이 연결한 서버로만 보냅니다. Web·Mobile·Flutter는 하드웨어 정보를 읽거나 보내지 않고, 앱이 넘긴 기기 ID만 보냅니다.
+
+기기 ID는 앱이 넘길 때만 보냅니다. SDK는 기기 ID를 만들거나 저장하지 않습니다.
 
 ## 유지보수 빌드
 

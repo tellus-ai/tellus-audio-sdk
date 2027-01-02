@@ -1,4 +1,6 @@
-//! Permits for sound capture. The engine opens no microphone or speaker without one.
+//! Permits for sound capture. The crate itself does not ask for one before a capture starts, but the engine does: the
+//! pinned engine 0.5.4 refuses to start without a permit (`engine_authorization_required`). Starting without one needs
+//! an engine release that lifts this requirement. A [`PermitIssuer`] (for example [`SpeechServer`]) gets the permits.
 
 use std::future::Future;
 use std::time::Duration;

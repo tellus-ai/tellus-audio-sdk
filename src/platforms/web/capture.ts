@@ -4,6 +4,7 @@ import type {
 import type { EngineAuthorizationRequest, EngineAuthorizationStatus } from '../../bindings/typescript/authorization/contracts.js';
 import type { AudioDeviceStatus } from '../../bindings/typescript/audio-devices.js';
 import { validateGainDb } from '../../bindings/typescript/audio-gain.js';
+import { enabledFeatures, type EngineFeature } from '../../bindings/typescript/client-identity.js';
 import { CaptureQueue, type CaptureFrame } from './capture-queue.js';
 import { audioDeviceError } from './devices.js';
 import { acquireCapturePriority, hasCapturePriority, releaseCapturePriority } from './microphone-priority.js';
@@ -48,6 +49,7 @@ export class BrowserCapture implements AudioCapture {
   private readonly unsubscribeWorkerFailure: () => void;
   private denoiseEnabled: boolean;
   private denoiseUpdates = 0;
+  private denoiseLoadFailed = false;
   // The input hold state the wrapper wants. holdInput and releaseInput change it synchronously before sending, so a later release sees a hold that has not finished yet at call time.
   private inputHeld = false;
   private inputHoldChanges = 0;
@@ -136,8 +138,8 @@ export class BrowserCapture implements AudioCapture {
     return this.request({ operation: 'modelRequests' });
   }
 
-  applyModelKeys(keys: { modelId: string; keyId: string; wrappedKey: string }[]): Promise<void> {
-    return this.request({ operation: 'modelKeys', keys });
+  async applyModelKeys(keys: { modelId: string; keyId: string; wrappedKey: string }[]): Promise<void> {
+    this.denoiseLoadFailed = await this.request<boolean>({ operation: 'modelKeys', keys });
   }
 
   async start(callback: AudioCaptureCallback): Promise<void> {
@@ -298,6 +300,14 @@ export class BrowserCapture implements AudioCapture {
     };
   }
 
+  getEngineFeatures(): EngineFeature[] {
+    return enabledFeatures({
+      denoise: this.denoiseEnabled && !this.denoiseLoadFailed,
+      vad: !!this.config.vadEnabled,
+      aec: this.config.echoCancellationEnabled ?? true,
+    });
+  }
+
   /** Requests the toggle in call order. It does not cut the epoch, so in-flight capture still reaches the engine, and it leaves the tap alone. */
   async setDenoiseEnabled(enabled: boolean): Promise<void> {
     if (this.denoiseUpdates === 0 && enabled === this.denoiseEnabled) return;
@@ -422,7 +432,7 @@ export class BrowserCapture implements AudioCapture {
   }
 
   async playback(samples: Float32Array, nativeRate: number): Promise<void> {
-    if (this.state !== 'running' || !this.approved()) throw new Error('engine_authorization_required');
+    if (this.state !== 'running' || !this.permitted()) throw new Error('engine_authorization_required');
     if (!Number.isInteger(nativeRate) || nativeRate < 8000 || nativeRate > 192000 || !samples.length || samples.length > 4 * 1024 * 1024 || samples.some((sample) => !Number.isFinite(sample) || Math.abs(sample) > 1)) {
       throw new Error('tellus_playback_invalid_samples');
     }
@@ -430,7 +440,7 @@ export class BrowserCapture implements AudioCapture {
     const cleanup = this.cancelPlayback();
     const playbackEpoch = this.playbackEpoch;
     await cleanup;
-    if (epoch !== this.epoch || playbackEpoch !== this.playbackEpoch || this.state !== 'running' || !this.approved()) return;
+    if (epoch !== this.epoch || playbackEpoch !== this.playbackEpoch || this.state !== 'running' || !this.permitted()) return;
     const buffer = this.context.createBuffer(1, samples.length, nativeRate);
     buffer.copyToChannel(Float32Array.from(samples), 0);
     const source = this.context.createBufferSource();
@@ -484,7 +494,7 @@ export class BrowserCapture implements AudioCapture {
     this.playbackCleanup = (async () => {
       await previous;
       await rendering;
-      if (active && epoch === this.epoch && this.state === 'running' && this.approved()) {
+      if (active && epoch === this.epoch && this.state === 'running' && this.permitted()) {
         await this.request({ operation: 'clearRender' }, epoch);
       }
     })();
@@ -492,7 +502,7 @@ export class BrowserCapture implements AudioCapture {
   }
 
   async playbackEncoded(data: ArrayBuffer): Promise<void> {
-    if (this.state !== 'running' || !this.approved()) throw new Error('engine_authorization_required');
+    if (this.state !== 'running' || !this.permitted()) throw new Error('engine_authorization_required');
     if (!data.byteLength) throw new Error('tellus_playback_empty_audio');
     if (data.byteLength > 16 * 1024 * 1024) throw new Error('tellus_playback_encoded_too_large');
     const epoch = this.epoch;
@@ -588,9 +598,9 @@ export class BrowserCapture implements AudioCapture {
 
   private async deliver(chunks: DeliveredChunk[], epoch: number): Promise<void> {
     for (const item of chunks) {
-      if (epoch !== this.epoch || !this.approved()) return;
+      if (epoch !== this.epoch || !this.permitted()) return;
       const valid = await this.request<boolean>({ operation: 'canDeliver', nativeEpoch: item.epoch, authorizationGeneration: item.authorizationGeneration }, epoch);
-      if (valid && epoch === this.epoch && this.approved()) this.callback?.(null, item.chunk);
+      if (valid && epoch === this.epoch && this.permitted()) this.callback?.(null, item.chunk);
     }
   }
 
@@ -602,6 +612,13 @@ export class BrowserCapture implements AudioCapture {
 
   private approved(): boolean {
     return this.authorizationRemainingMs() > 0;
+  }
+
+  // This wrapper does not block a capture with no permit. The pinned engine 0.5.4 does: it refuses with
+  // engine_authorization_required until an engine release lifts that. Here a permit gates delivery only once it has
+  // been applied, and its expiry is enforced here until watchAuthorization stops the capture.
+  private permitted(): boolean {
+    return !this.approval || this.approved();
   }
 
   private checkInputAuthorization(): void {

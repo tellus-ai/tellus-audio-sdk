@@ -174,14 +174,14 @@ test('a throwing or reentrant detector callback cannot block capture', async (t)
   assert.deepEqual(env.effects, ['open detector', 'close detector', 'open capture']);
 });
 
-test('capture authorization and configuration failures leave a detector running', async (t) => {
+test('capture start and configuration failures leave a detector running', async (t) => {
   const env = environment(t);
   const detector = await env.detector();
   const capture = await env.capture('capture', false);
   const errors = [];
   await detector.start((error) => errors.push(error), 'detector');
-  env.replies.set('capture/start', () => { throw new Error('engine_authorization_required'); });
-  await assert.rejects(capture.start(() => {}), /engine_authorization_required/);
+  env.replies.set('capture/start', () => { throw new Error('internal_error'); });
+  await assert.rejects(capture.start(() => {}), /internal_error/);
   await assert.rejects(AudioEngine.init({ micDeviceId: '' }, assets), (error) => error.deviceStatus.code === 'unavailable');
   assert.deepEqual(errors, []);
   assert.deepEqual(env.effects, ['open detector']);

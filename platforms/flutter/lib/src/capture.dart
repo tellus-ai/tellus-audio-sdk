@@ -22,7 +22,9 @@ abstract interface class AuthorizableAudioCapture {
 
 /// One OS microphone connected to an authorized engine session.
 abstract interface class AudioCapture implements AuthorizableAudioCapture {
-  /// Asks for the microphone permission if needed and starts capture. Needs a valid authorization.
+  /// Asks for the microphone permission if needed and starts capture. The pinned engine 0.5.4 refuses with
+  /// `engine_authorization_required` until [attachEngineAuthorization] has applied a server permit. Starting
+  /// without one needs an engine release that lifts this requirement.
   Future<void> start(AudioCaptureCallback callback);
   Future<void> pause();
   Future<void> resume();
@@ -33,6 +35,9 @@ abstract interface class AudioCapture implements AuthorizableAudioCapture {
   /// Releases the native capture. The object cannot be used afterwards.
   Future<void> dispose();
   Future<CaptureStatus> getStatus();
+
+  /// The engine features that are on now: `denoise`, `vad` and `aec`. [identifyClient] sends them.
+  List<String> get engineFeatures;
   Future<void> setDenoiseEnabled(bool enabled);
 }
 

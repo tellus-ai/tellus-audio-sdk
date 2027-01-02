@@ -40,7 +40,7 @@ fn main() {
 
 fn serve(mut handle: impl FnMut(&Value) -> Value) {
     send(
-        &json!({ "hello": { "protocolVersion": 1, "engineVersion": "0.0.0", "capabilities": {} } }),
+        &json!({ "hello": { "protocolVersion": 1, "engineVersion": "1.2.3", "capabilities": {} } }),
     );
     for line in std::io::stdin().lock().lines() {
         let request: Value = serde_json::from_str(&line.unwrap()).unwrap();
@@ -76,7 +76,7 @@ fn chunk(config: &Value, sequence: u32) -> Value {
 
 fn audio() {
     let running = Arc::new(AtomicBool::new(false));
-    let (mut config, mut sequence, mut permitted) = (Value::Null, 0, false);
+    let (mut config, mut sequence) = (Value::Null, 0);
     serve(|command| match command["type"].as_str().unwrap() {
         "list_audio_devices" => {
             let source = command["source"].as_str().unwrap();
@@ -93,13 +93,7 @@ fn audio() {
             sequence += 1;
             json!({ "nativeInstanceId": "instance", "nonce": "nonce", "sequence": sequence })
         }
-        "apply_authorization" => {
-            permitted = true;
-            json!({ "state": "authorized", "remainingMs": 1000 })
-        }
-        "start" if !permitted => json!({ "status": "error", "error": {
-            "code": "engine_authorization_required", "message": "a permit is required",
-        }}),
+        "apply_authorization" => json!({ "state": "authorized", "remainingMs": 1000 }),
         "start" => {
             running.store(true, Ordering::SeqCst);
             let (running, config) = (running.clone(), config.clone());

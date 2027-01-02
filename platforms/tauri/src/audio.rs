@@ -1,5 +1,6 @@
 //! Microphone and speaker sound through `audio-host`.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -10,7 +11,9 @@ use serde_json::{Value, json};
 use tokio::task::AbortHandle;
 
 use crate::process::{Message, Process};
-use crate::{AuthorizationRequest, EngineKit, Error, PermitIssuer, Result};
+use crate::{
+    AuthorizationRequest, DeviceIdentity, EngineKit, Error, PermitIssuer, Result, hardware,
+};
 
 /// What to capture. A field that is `None` keeps the engine's default, which is written next to it.
 ///
@@ -216,6 +219,9 @@ pub struct AudioCapture {
     process: Arc<Process>,
     on_event: OnEvent,
     renewal: Mutex<Option<AbortHandle>>,
+    denoise: AtomicBool,
+    vad: AtomicBool,
+    aec: bool,
 }
 
 impl Drop for AudioCapture {
@@ -261,6 +267,10 @@ impl AudioCapture {
             process: Arc::new(process),
             on_event,
             renewal: Mutex::new(None),
+            denoise: AtomicBool::new(config.denoise_enabled.unwrap_or(true)),
+            vad: AtomicBool::new(config.vad_enabled.unwrap_or(false)),
+            // The engine has no setting for it: it cancels echo when it captures both sources.
+            aec: config.mic_enabled.unwrap_or(true) && config.speaker_enabled.unwrap_or(false),
         })
     }
 
@@ -289,6 +299,31 @@ impl AudioCapture {
         self.stop_renewing();
         *self.renewal.lock().unwrap_or_else(PoisonError::into_inner) = Some(renewal.abort_handle());
         Ok(())
+    }
+
+    /// The computer and the engine behind this capture. It needs no permit and no server. It reads the hardware values
+    /// from the OS each time, and a value the OS does not give is `None`.
+    pub fn device_identity(&self) -> DeviceIdentity {
+        let features = [
+            ("denoise", self.denoise.load(Ordering::Relaxed)),
+            ("vad", self.vad.load(Ordering::Relaxed)),
+            ("aec", self.aec),
+        ];
+        let hardware = hardware::read();
+        DeviceIdentity {
+            os: std::env::consts::OS.into(),
+            arch: std::env::consts::ARCH.into(),
+            engine_version: self.process.engine_version.clone(),
+            engine_features: features
+                .into_iter()
+                .filter(|(_, on)| *on)
+                .map(|(name, _)| name.into())
+                .collect(),
+            serial_number: hardware.serial_number,
+            hardware_uuid: hardware.hardware_uuid,
+            manufacturer: hardware.manufacturer,
+            model: hardware.model,
+        }
     }
 
     pub async fn start(&self) -> Result<()> {
@@ -348,7 +383,17 @@ impl AudioCapture {
     /// Sends a command of the audio host protocol that has no method here, for example
     /// `{"type": "get_status"}`, and returns the engine's result.
     pub async fn command(&self, command: Value) -> Result<Value> {
-        self.process.call(command).await
+        let feature = match command["type"].as_str() {
+            Some("set_denoise_enabled") => Some(&self.denoise),
+            Some("set_vad_enabled") => Some(&self.vad),
+            _ => None,
+        };
+        let enabled = command["enabled"] == true;
+        let reply = self.process.call(command).await?;
+        if let Some(feature) = feature {
+            feature.store(enabled, Ordering::Relaxed);
+        }
+        Ok(reply)
     }
 
     async fn run(&self, name: &str) -> Result<()> {

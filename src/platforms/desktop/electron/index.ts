@@ -4,9 +4,11 @@ export type { ScreenImage, ScreenImagesConfig, ScreenImageLaunchOptions } from '
 export * from '../../../stream/desktop/electron/stream-host-process.js';
 export type { ScreenCaptureStartConfig, ScreenCaptureLaunchOptions, ScreenCaptureEvent, RecordingAudioCapture, RecordingAudioSource } from '../../../screen/desktop/electron/screen-capture-process.js';
 export type { CaptureResult as ScreenCaptureResult, CaptureError as ScreenCaptureError, SessionConfig as ScreenSessionConfig, RecordingOutput, RecordingAudioMetadata, SessionSnapshot, CaptureCapabilities, SourceRequest, OutputTarget } from '../../../screen/client/types.js';
-import { release as osRelease } from 'node:os';
+import { arch as osArch, platform as osPlatform, release as osRelease } from 'node:os';
 import { gainConfig, validateGainDb, type AutoGainControlConfig } from '../../../bindings/typescript/audio-gain.js';
 export type { AutoGainControlConfig } from '../../../bindings/typescript/audio-gain.js';
+import { enabledFeatures, sendClientIdentity, type EngineFeature, type IdentifyClientOptions, type IdentifyClientSocket } from '../../../bindings/typescript/client-identity.js';
+export type { EngineFeature, IdentifyClientOptions, IdentifyClientSocket } from '../../../bindings/typescript/client-identity.js';
 import type { AudioDeviceSource, AudioDeviceStatus, AudioDeviceListResult } from '../../../bindings/typescript/audio-devices.js';
 export type { AudioDeviceSource, AudioDeviceInfo, AudioDeviceStatus, AudioDeviceListResult, AudioDeviceOperationError } from '../../../bindings/typescript/audio-devices.js';
 import type { SpeechDetectionEvent } from '../../../bindings/typescript/speech-detection.js';
@@ -16,6 +18,7 @@ import { MicrophoneFallbackController, validateMicrophoneFallbackConfig, type Br
 import type { BrowserMicrophoneError } from './renderer-contracts.js';
 export type { BrowserMicrophoneDriver } from './microphone-fallback.js';
 export type { BrowserMicrophoneError, BrowserMicrophoneFrame, BrowserMicrophoneRequest } from './renderer-contracts.js';
+import { readHardware } from './hardware.js';
 import { prepareEngineRuntime } from './runtime/engine-runtime.js';
 import { waitForCaptureTransition } from './capture-transition.js';
 import type { EngineAuthorizationRequest, EngineAuthorizationStatus } from '../../../bindings/typescript/authorization/contracts.js';
@@ -882,6 +885,8 @@ function validateMicInputVolume(volume: unknown): MicInputVolume {
 export class AudioCapture {
   #native: any;
   #transition = 0;
+  #vadEnabled: boolean;
+  readonly #aecEnabled: boolean;
   #fallback?: MicrophoneFallbackController;
   #errorCallback?: ErrorCallback;
   #fallbackErrorCallback?: ErrorCallback;
@@ -894,6 +899,9 @@ export class AudioCapture {
     if (config?.micInputVolume !== undefined) validateMicInputVolume(config.micInputVolume);
     const gain = gainConfig(config ?? {});
     this.#native = new NativeAudioCapture({ ...config, ...gain });
+    this.#vadEnabled = config?.vadEnabled ?? false;
+    // The desktop engine has no echo-cancellation setting: it cancels echo when it captures both sources.
+    this.#aecEnabled = (config?.micEnabled ?? true) && (config?.speakerEnabled ?? false);
     if (config?.micInputVolume !== undefined) this.#requireMicInputVolumeSupport();
     if (config?.micGainDb !== undefined || config?.speakerGainDb !== undefined || config?.autoGainControl !== undefined) this.#requireGainSupport();
     if (config?.closeTalkThresholdDb !== undefined) this.#requireCloseTalkThresholdSupport();
@@ -1275,6 +1283,11 @@ export class AudioCapture {
     return this.#native.getStatus();
   }
 
+  /** The engine features that are on now. identifyClient sends them. */
+  getEngineFeatures(): EngineFeature[] {
+    return enabledFeatures({ denoise: this.getStatus().denoiseActive, vad: this.#vadEnabled, aec: this.#aecEnabled });
+  }
+
   /** 실행 중인 native capture의 DSP 믹스를 화면 녹화에 연결한다. 공유 capture는 계속 caller 소유다. */
   createRecordingAudioSource(options?: import('../../../screen/desktop/electron/screen-capture-process.js').RecordingAudioSourceOptions): import('../../../screen/desktop/electron/screen-capture-process.js').RecordingAudioSource {
     this.#requireRecordingAudioSupport();
@@ -1322,6 +1335,7 @@ export class AudioCapture {
 
   setVadEnabled(enabled: boolean): void {
     this.#native.setVadEnabled(enabled);
+    this.#vadEnabled = enabled;
   }
 
   setVadConfig(config: VADConfig): void {
@@ -1549,3 +1563,20 @@ export type {
   AuthorizableAudioCapture, EngineAuthorizationController, EngineAuthorizationOptions,
   EngineAuthorizationRequest, EngineAuthorizationSocket, EngineAuthorizationStatus,
 } from '../../../bindings/typescript/authorization/contracts.js';
+
+const OS_NAMES: Partial<Record<string, string>> = { darwin: 'macos', win32: 'windows', linux: 'linux' };
+const ARCH_NAMES: Partial<Record<string, string>> = { arm64: 'aarch64', x64: 'x86_64' };
+
+/**
+ * Tells the server which app, device and user this `/v1/audio` connection belongs to. It sends one message when the
+ * socket is open and the hardware values are read, needs no permit, and gets no answer. Call it once for each connection.
+ * The message holds the serial number and the hardware UUID of this computer.
+ */
+export function identifyClient(socket: IdentifyClientSocket, options: IdentifyClientOptions = {}): void {
+  // A socket that has closed in the meantime never opens again, so nothing is sent on it.
+  void readHardware(osPlatform()).then(hardware => sendClientIdentity(
+    socket, { os: OS_NAMES[osPlatform()], arch: ARCH_NAMES[osArch()], ...hardware }, options,
+    // The running engine tells its own version. An object that is not an AudioCapture only tells its features.
+    options.capture instanceof AudioCapture ? () => (options.capture as AudioCapture).getStatus().engineVersion : undefined,
+  ));
+}

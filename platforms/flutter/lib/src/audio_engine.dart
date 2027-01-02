@@ -75,6 +75,7 @@ class _NativeAudioCapture implements AudioCapture {
   // Models that failed to load and are skipped so that capture continues without denoise. A model
   // cannot be loaded after the first start, so a new authorization does not try them again.
   final _failed = <String>{};
+  late var _denoiseEnabled = _config.denoiseEnabled;
   AudioCaptureCallback? _callback;
   // _callback receives chunks and errors only while the delivery epoch is still the one it started with.
   var _callbackEpoch = 0;
@@ -298,5 +299,14 @@ class _NativeAudioCapture implements AudioCapture {
   Future<void> setDenoiseEnabled(bool enabled) async {
     await _ready;
     await _call('setDenoiseEnabled', number: enabled ? 1 : 0);
+    _denoiseEnabled = enabled;
   }
+
+  // Only the denoise model is ever skipped, so a model in _failed means that capture runs without denoise.
+  @override
+  List<String> get engineFeatures => [
+        if (_denoiseEnabled && _failed.isEmpty) 'denoise',
+        if (_config.vadEnabled) 'vad',
+        if (_config.echoCancellationEnabled) 'aec',
+      ];
 }

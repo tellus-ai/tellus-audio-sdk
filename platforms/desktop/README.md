@@ -17,6 +17,40 @@ import { attachEngineAuthorization } from '@tellus-ai/audio-sdk-desktop/authoriz
 
 엔진을 다시 설치하려면 `npm run install:binary --prefix node_modules/@tellus-ai/audio-sdk-desktop`를 실행하고, 로딩 검증은 같은 prefix의 `npm run check:binary`로 실행합니다. 고객 설치에는 엔진 소스 저장소가 필요하지 않습니다.
 
+## 연결할 때 앱 알리기
+
+`identifyClient`는 어떤 앱과 기기, 사용자가 연결했는지 서버에 알립니다. `/v1/audio` 소켓이 열리고 하드웨어 정보를 다 읽으면 한 번 보냅니다. 읽는 동안 앱을 멈추지 않으며, 그 사이 소켓이 닫히면 보내지 않습니다. 실행 승인이 필요 없고 `attachEngineAuthorization`을 쓰지 않아도 됩니다. 연결할 때마다 한 번 호출하세요.
+
+```ts
+import { identifyClient } from '@tellus-ai/audio-sdk-desktop';
+
+identifyClient(socket, {
+  appName: 'My App',
+  appVersion: '1.0.0',
+  deviceId,                                             // 앱이 만들어 둔 기기 ID
+  endUser: { subject: userId, displayName: userName },
+  capture,                                              // 이 연결로 소리를 보내는 캡처
+});
+```
+
+- 모든 값은 생략할 수 있습니다. 서버는 답하지 않습니다.
+- `deviceId`는 앱이 넘길 때만 보냅니다. SDK는 기기 ID를 만들거나 저장하지 않습니다.
+- OS와 CPU 종류, 아래의 하드웨어 정보는 SDK가 채웁니다.
+- `capture`를 넘기면 엔진 버전과 그때 켜져 있는 기능(`capture.getEngineFeatures()`: `denoise`, `vad`, `aec`)을 보냅니다. 엔진을 쓰지 않는 앱은 생략하세요. 데스크톱 엔진은 마이크와 시스템 오디오를 함께 캡처할 때 에코를 제거하므로, 그때만 `aec`가 들어갑니다.
+
+서버가 컴퓨터를 구분할 수 있도록 SDK가 아래 값을 읽어 메시지의 `device`에 넣습니다. `identifyClient`에 넘긴 소켓의 서버로만 보냅니다. 값은 해시하거나 바꾸지 않고 읽은 그대로 보냅니다.
+
+| 값 | macOS (`ioreg`, `sysctl`) | Windows (`Win32_ComputerSystemProduct`) |
+| --- | --- | --- |
+| `serial_number` 일련번호 | `IOPlatformSerialNumber` | `IdentifyingNumber` |
+| `hardware_uuid` 하드웨어 UUID | `IOPlatformUUID` | `UUID` |
+| `manufacturer` 제조사 | `Apple` | `Vendor` |
+| `model` 모델 | `hw.model` | `Name` |
+
+- 관리자 권한이 필요 없습니다. 읽지 못한 값만 빼고 나머지는 보냅니다. Linux에서는 읽지 않습니다.
+- 조립 PC의 일련번호는 `To be filled by O.E.M.` 같은 값일 수 있습니다. 그대로 보내므로 그때는 `hardware_uuid`로 구분하세요.
+- SDK는 이 값을 로그에 남기지 않습니다. 소켓으로 보낸 메시지를 앱 로그에 남긴다면 일련번호와 UUID를 빼세요.
+
 ## 발화 감지
 
 엔진 v0.4.10을 설치하고 앱에 OS 마이크 권한을 허용하세요. 서버 캡처 permit·모델 키·`AudioEngine.init()` 없이 동기 API로 감지합니다.

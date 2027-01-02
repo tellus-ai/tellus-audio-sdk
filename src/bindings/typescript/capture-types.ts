@@ -1,5 +1,6 @@
 import type { AuthorizableAudioCapture } from './authorization/contracts.js';
 import type { AudioDeviceStatus } from './audio-devices.js';
+import type { EngineFeature } from './client-identity.js';
 import type { AutoGainControlConfig } from './audio-gain.js';
 export type { AutoGainControlConfig } from './audio-gain.js';
 
@@ -178,6 +179,8 @@ export interface AudioCapture extends AuthorizableAudioCapture {
   stop(): Promise<void>;
   dispose(): Promise<void>;
   getStatus(): Promise<CaptureStatus>;
+  /** The engine features that are on now. identifyClient sends them. */
+  getEngineFeatures(): EngineFeature[];
   setDenoiseEnabled(enabled: boolean): Promise<void>;
   setMicGainDb(db: number): Promise<void>;
   /** Updates the close_talk gate open threshold from the next 10 ms hop. Rejects with a platform unsupported error on engines without the API. */

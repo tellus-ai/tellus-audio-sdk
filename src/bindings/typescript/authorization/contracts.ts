@@ -29,7 +29,11 @@ export interface EngineModelKey {
   wrappedKey: string;
 }
 
-/** Native authorization is the final authority; the transport never verifies a permit itself. */
+/**
+ * A capture that takes server permits. The SDK does not ask for one before a start, but the pinned engine 0.5.4 does:
+ * it refuses with engine_authorization_required. Starting without a permit needs an engine release that lifts this
+ * requirement. Native authorization is the final authority; the transport never verifies a permit itself.
+ */
 export interface AuthorizableAudioCapture {
   createAuthorizationRequest(conversationId: string): MaybePromise<EngineAuthorizationRequest>;
   applyAuthorization(token: string): MaybePromise<EngineAuthorizationStatus>;

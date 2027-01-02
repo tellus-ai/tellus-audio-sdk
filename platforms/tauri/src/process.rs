@@ -34,6 +34,7 @@ pub(crate) struct Process {
     stdin: tokio::sync::Mutex<ChildStdin>,
     waiting: Waiting,
     next_id: AtomicU64,
+    pub(crate) engine_version: String,
 }
 
 pub(crate) fn spawn(
@@ -120,6 +121,10 @@ impl Process {
             stdin: tokio::sync::Mutex::new(stdin),
             waiting,
             next_id: AtomicU64::new(1),
+            engine_version: hello["engineVersion"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
         })
     }
 

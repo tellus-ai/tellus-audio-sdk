@@ -225,6 +225,21 @@ void main() {
     await expectLater(capture.applyModelKeys(keys), _throwsCode('model_load_failed'));
   });
 
+  test('the engine features follow the configuration, the denoise toggle and a failed denoise model', () async {
+    var capture = await createCapture(const AudioCaptureConfig(denoiseEnabled: false, vadEnabled: false));
+    expect(capture.engineFeatures, ['aec']);
+    await capture.setDenoiseEnabled(true);
+    expect(capture.engineFeatures, ['denoise', 'aec']);
+
+    replies['loadModelFile denoise.temc'] = const TellusAudioException('model_load_failed');
+    replies['getStatus'] = _status(denoiseLoadFailed: true);
+    capture = await createCapture(const AudioCaptureConfig(echoCancellationEnabled: false));
+    expect(capture.engineFeatures, ['denoise', 'vad']);
+    await capture.createModelKeyRequests();
+    await capture.applyModelKeys([EngineModelKey(modelId: 'dfn3-48', keyId: 'key-d', wrappedKey: _wrappedKey)]);
+    expect(capture.engineFeatures, ['vad']);
+  });
+
   test('chunks are parsed, counted from each start and acknowledged once, delivered or not', () async {
     final capture = await createCapture();
     final chunks = <AudioChunk>[];

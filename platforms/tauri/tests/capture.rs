@@ -7,9 +7,10 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tellus_audio_sdk::{
-    AudioCapture, AudioCaptureConfig, AudioDevice, AudioEvent, AuthorizationRequest, DeviceSource,
-    EngineKit, Error, ImageStream, PauseMode, Permit, PermitIssuer, PixelSize, Result, ScreenEvent,
-    ScreenImagesConfig, ScreenRecorder, ScreenRecordingConfig, SessionState, Source,
+    AudioCapture, AudioCaptureConfig, AudioDevice, AudioEvent, AuthorizationRequest,
+    ClientIdentity, DeviceIdentity, DeviceSource, EndUser, EngineKit, Error, ImageStream,
+    PauseMode, Permit, PermitIssuer, PixelSize, Result, ScreenEvent, ScreenImagesConfig,
+    ScreenRecorder, ScreenRecordingConfig, SessionState, Source, client_identify_message,
 };
 use tempfile::TempDir;
 use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
@@ -117,6 +118,202 @@ async fn devices_are_listed_without_a_permit() {
 }
 
 #[tokio::test]
+async fn the_crate_asks_for_no_permit_before_a_start() {
+    let kit = Kit::new();
+    let config = AudioCaptureConfig {
+        mic_enabled: Some(true),
+        ..Default::default()
+    };
+    let (capture, _events) = capture(&kit, config).await;
+    // The crate asks for no permit. The fake engine does not either, but the real engine 0.5.4 refuses to start.
+    capture.start().await.unwrap();
+    capture.stop().await.unwrap();
+}
+
+#[tokio::test]
+async fn the_device_identity_follows_the_configuration_and_later_changes() {
+    let kit = Kit::new();
+    let (microphone, _events) = capture(&kit, AudioCaptureConfig::default()).await;
+    // A failed comparison prints both sides, so the hardware values stay out of it. `tests/hardware.rs` checks them.
+    let identity = |capture: &AudioCapture| DeviceIdentity {
+        serial_number: None,
+        hardware_uuid: None,
+        manufacturer: None,
+        model: None,
+        ..capture.device_identity()
+    };
+    let expected = |features: &[&str]| DeviceIdentity {
+        os: std::env::consts::OS.into(),
+        arch: std::env::consts::ARCH.into(),
+        engine_version: "1.2.3".into(),
+        engine_features: features.iter().map(|feature| (*feature).into()).collect(),
+        serial_number: None,
+        hardware_uuid: None,
+        manufacturer: None,
+        model: None,
+    };
+    assert_eq!(identity(&microphone), expected(&["denoise"]));
+    microphone.set_denoise_enabled(false).await.unwrap();
+    assert_eq!(identity(&microphone), expected(&[]));
+    microphone
+        .command(json!({ "type": "set_vad_enabled", "enabled": true }))
+        .await
+        .unwrap();
+    assert_eq!(identity(&microphone), expected(&["vad"]));
+
+    let config = AudioCaptureConfig {
+        speaker_enabled: Some(true),
+        vad_enabled: Some(true),
+        ..Default::default()
+    };
+    let (both, _events) = capture(&kit, config).await;
+    assert_eq!(identity(&both).engine_features, ["denoise", "vad", "aec"]);
+    let config = AudioCaptureConfig {
+        mic_enabled: Some(false),
+        speaker_enabled: Some(true),
+        denoise_enabled: Some(false),
+        ..Default::default()
+    };
+    let (speaker, _events) = capture(&kit, config).await;
+    assert_eq!(identity(&speaker), expected(&[]));
+
+    let asked = kit.commands();
+    assert!(
+        asked
+            .iter()
+            .all(|command| command["type"] != "create_authorization_request")
+    );
+}
+
+/// The message without the hardware values of this computer, which a failed comparison would print.
+fn without_hardware(mut message: Value) -> Value {
+    let device = message["device"].as_object_mut().unwrap();
+    for field in ["serial_number", "hardware_uuid", "manufacturer", "model"] {
+        device.remove(field);
+    }
+    message
+}
+
+#[tokio::test]
+async fn the_device_identity_and_the_message_hold_the_same_hardware_values() {
+    let kit = Kit::new();
+    let (capture, _events) = capture(&kit, AudioCaptureConfig::default()).await;
+    let identity = capture.device_identity();
+    let client = ClientIdentity::default();
+    for message in [
+        client_identify_message(&client, Some(&capture)),
+        client_identify_message(&client, None),
+    ] {
+        for (field, value) in [
+            ("serial_number", &identity.serial_number),
+            ("hardware_uuid", &identity.hardware_uuid),
+            ("manufacturer", &identity.manufacturer),
+            ("model", &identity.model),
+        ] {
+            let same = message["device"].get(field).and_then(Value::as_str) == value.as_deref();
+            assert!(same, "{field} differs");
+        }
+    }
+}
+
+#[test]
+fn an_app_without_the_engine_identifies_itself_without_an_engine_block() {
+    let message = client_identify_message(&ClientIdentity::default(), None);
+    let device = json!({ "os": std::env::consts::OS, "arch": std::env::consts::ARCH });
+    assert_eq!(
+        without_hardware(message),
+        json!({ "type": "client.identify", "version": 1, "device": device })
+    );
+}
+
+#[tokio::test]
+async fn the_identify_message_carries_the_app_the_user_and_the_engine() {
+    let kit = Kit::new();
+    let (capture, _events) = capture(&kit, AudioCaptureConfig::default()).await;
+    let client = ClientIdentity {
+        app_name: Some("Notes".into()),
+        app_version: Some("1.0.0".into()),
+        device_id: Some("device-1".into()),
+        end_user: Some(EndUser {
+            subject: Some("user-1".into()),
+            display_name: Some("Kim".into()),
+        }),
+    };
+    assert_eq!(
+        without_hardware(client_identify_message(&client, Some(&capture))),
+        json!({
+            "type": "client.identify",
+            "version": 1,
+            "device": {
+                "device_id": "device-1",
+                "os": std::env::consts::OS,
+                "arch": std::env::consts::ARCH,
+                "app_name": "Notes",
+                "app_version": "1.0.0",
+            },
+            "end_user": { "subject": "user-1", "display_name": "Kim" },
+            "engine": { "version": "1.2.3", "features": ["denoise"] },
+        })
+    );
+}
+
+/// Answers one HTTP request with a permit and returns the JSON body of the request.
+#[cfg(feature = "speech-server")]
+fn answer_once(listener: std::net::TcpListener) -> Value {
+    use std::io::{BufRead, BufReader, Read, Write};
+
+    let (mut stream, _) = listener.accept().unwrap();
+    let mut request = BufReader::new(stream.try_clone().unwrap());
+    let mut length = 0;
+    loop {
+        let mut line = String::new();
+        request.read_line(&mut line).unwrap();
+        if line == "\r\n" {
+            break;
+        }
+        if let Some((name, value)) = line.split_once(':')
+            && name.eq_ignore_ascii_case("content-length")
+        {
+            length = value.trim().parse().unwrap();
+        }
+    }
+    let mut body = vec![0; length];
+    request.read_exact(&mut body).unwrap();
+    let reply = json!({ "token": "permit", "renew_after_ms": 60_000 }).to_string();
+    write!(
+        stream,
+        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{reply}",
+        reply.len()
+    )
+    .unwrap();
+    serde_json::from_slice(&body).unwrap()
+}
+
+#[cfg(feature = "speech-server")]
+#[tokio::test]
+async fn the_authorization_request_holds_no_identity() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::task::spawn_blocking(move || answer_once(listener));
+    let request = AuthorizationRequest {
+        native_instance_id: "instance".into(),
+        nonce: "nonce".into(),
+        sequence: 1,
+    };
+    let issuer = tellus_audio_sdk::SpeechServer::new(url, "user-token");
+    let permit = issuer.issue("talk", &request).await.unwrap();
+    assert_eq!(permit.token, "permit");
+    assert_eq!(
+        server.await.unwrap(),
+        json!({
+            "version": 1,
+            "session_id": "talk",
+            "engine": { "native_instance_id": "instance", "nonce": "nonce", "sequence": 1 },
+        })
+    );
+}
+
+#[tokio::test]
 async fn mixed_sound_arrives_while_permits_are_renewed() {
     let kit = Kit::new();
     let config = AudioCaptureConfig {
@@ -125,9 +322,6 @@ async fn mixed_sound_arrives_while_permits_are_renewed() {
         ..Default::default()
     };
     let (capture, mut events) = capture(&kit, config).await;
-    let refused = capture.start().await.unwrap_err();
-    assert_eq!(refused.code, "engine_authorization_required");
-
     let permits = Permits::new(3);
     let asked = permits.asked.clone();
     capture.authorize("talk", permits).await.unwrap();

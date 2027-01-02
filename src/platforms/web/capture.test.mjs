@@ -318,6 +318,38 @@ test('a denoise toggle keeps the capture epoch and in-flight captures', async ()
   await capture.dispose();
 });
 
+test('capture delivers chunks without a server permit (authorization is optional)', async () => {
+  const output = { epoch: '1', authorizationGeneration: '1', chunk: {
+    data: { microphone: new Uint8Array([1]) }, sampleCount: 320, validSampleCount: 320,
+  } };
+  const { capture, permissions, nodes } = environment({ capture: () => [output], canDeliver: () => true });
+  const received = [];
+  const starting = capture.start((error, chunk) => received.push({ error, chunk }));
+  await flush();
+  permissions[0](stream());
+  await starting;
+  nodes[0].port.onmessage({ data: { samples: new Float32Array(128), nativeRate: 48000, timestamp: 1, epoch: 0, generation: 0 } });
+  await flush();
+  assert.equal(received.length, 1, 'a chunk is delivered even though applyAuthorization was never called');
+  assert.equal(received[0].error, null);
+  await capture.dispose();
+});
+
+test('the engine features follow the configuration, the denoise toggle and a failed denoise model', async () => {
+  const defaults = environment().capture;
+  assert.deepEqual(defaults.getEngineFeatures(), ['aec']);
+  await defaults.dispose();
+  const { capture } = environment({ modelKeys: () => true }, { denoiseEnabled: true, vadEnabled: true, echoCancellationEnabled: false });
+  assert.deepEqual(capture.getEngineFeatures(), ['denoise', 'vad']);
+  await capture.setDenoiseEnabled(false);
+  assert.deepEqual(capture.getEngineFeatures(), ['vad']);
+  await capture.setDenoiseEnabled(true);
+  assert.deepEqual(capture.getEngineFeatures(), ['denoise', 'vad']);
+  await capture.applyModelKeys([]);
+  assert.deepEqual(capture.getEngineFeatures(), ['vad'], 'capture runs without a denoise model that failed to load');
+  await capture.dispose();
+});
+
 // Mutation to catch: if the worker drops denoise from its stale-epoch exemption (worker.ts, mirrored by the Worker model below), the epoch the
 // same-tick pause cut makes the worker drop the toggle and the requested state stays as it was, so this goes RED.
 test('an unawaited denoise toggle followed by pause in the same tick is still applied in call order', async () => {
