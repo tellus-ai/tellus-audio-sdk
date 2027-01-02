@@ -11,8 +11,8 @@ export interface ScreenImagesConfig {
   maxLongEdge?: number;
   /** 초당 최대 장수(1~60). */
   frameRate: number;
-  /** 1~100. */
-  jpegQuality: number;
+  /** 생략하면 PNG이며 v0.5.4보다 새로운 엔진이 필요하다. 1~100을 주면 그 품질의 JPEG다. */
+  jpegQuality?: number;
   captureCursor: boolean;
 }
 
@@ -21,7 +21,8 @@ export interface ScreenImage {
   sequence: number;
   /** 화면이 바뀐 시각. `process.hrtime.bigint()`와 같은 OS 단조 시계다. */
   capturedAtNs: bigint;
-  jpeg: Buffer;
+  format: 'png' | 'jpeg';
+  data: Buffer;
 }
 
 export interface ScreenImageLaunchOptions extends ScreenImagesConfig {
@@ -38,10 +39,11 @@ export interface ScreenImageLaunchOptions extends ScreenImagesConfig {
 
 type ImageEvent =
   | { type: 'started'; engineVersion: string; size: PixelSize }
+  | { type: 'image'; sequence: number; capturedAt: string; png: string }
   | { type: 'image'; sequence: number; capturedAt: string; jpeg: string }
   | { type: 'failed'; error: CaptureError };
 
-/** 디스플레이 화면을 JPEG로 계속 받는다. 파일을 만들지 않으며 녹화와 별개의 프로세스다. Electron main에서 쓴다. */
+/** 디스플레이 화면을 PNG나 JPEG로 계속 받는다. 파일을 만들지 않으며 녹화와 별개의 프로세스다. Electron main에서 쓴다. */
 export class ScreenImageProcess {
   /** 이미지 크기. 실행 중에는 바뀌지 않는다. */
   readonly size: PixelSize;
@@ -113,7 +115,8 @@ export class ScreenImageProcess {
           started = true;
           resolve({ ok: true, value: new ScreenImageProcess(event, child, closed, timeoutMs, () => { stopping = true; }) });
         } else if (event.type === 'image') {
-          onImage({ sequence: event.sequence, capturedAtNs: BigInt(event.capturedAt), jpeg: Buffer.from(event.jpeg, 'base64') });
+          const [format, data] = 'png' in event ? ['png', event.png] as const : ['jpeg', event.jpeg] as const;
+          onImage({ sequence: event.sequence, capturedAtNs: BigInt(event.capturedAt), format, data: Buffer.from(data, 'base64') });
         } else {
           failure = event.error;
         }

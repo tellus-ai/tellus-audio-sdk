@@ -1,4 +1,4 @@
-//! The live screen as JPEG images through `screen-capture --images`.
+//! The live screen as PNG or JPEG images through `screen-capture --images`.
 
 use std::ffi::OsStr;
 
@@ -24,9 +24,16 @@ pub struct ScreenImagesConfig {
     pub max_long_edge: Option<u32>,
     /// The most images per second, 1 to 60.
     pub frame_rate: u32,
-    /// 1 to 100.
-    pub jpeg_quality: u32,
+    /// `None`, the default choice, gives PNG and needs an engine newer than 0.5.4. 1 to 100 gives JPEG of that quality.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub jpeg_quality: Option<u32>,
     pub capture_cursor: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageFormat {
+    Png,
+    Jpeg,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,7 +42,8 @@ pub struct ScreenImage {
     pub sequence: u64,
     /// Nanoseconds on the engine's monotonic clock.
     pub captured_at: u64,
-    pub jpeg: Vec<u8>,
+    pub format: ImageFormat,
+    pub data: Vec<u8>,
 }
 
 #[derive(Default)]
@@ -152,7 +160,14 @@ fn read(line: &str) -> Result<Event> {
     struct Image {
         sequence: u64,
         captured_at: String,
-        jpeg: String,
+        #[serde(flatten)]
+        data: Data,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    enum Data {
+        Png(String),
+        Jpeg(String),
     }
     let message: Value = serde_json::from_str(line).map_err(Error::protocol)?;
     let event = &message["event"];
@@ -162,14 +177,17 @@ fn read(line: &str) -> Result<Event> {
             .map_err(Error::protocol),
         Some("image") => {
             let image = Image::deserialize(event).map_err(Error::protocol)?;
+            let (format, data) = match image.data {
+                Data::Png(data) => (ImageFormat::Png, data),
+                Data::Jpeg(data) => (ImageFormat::Jpeg, data),
+            };
             let broken =
                 |error: &dyn std::fmt::Display| Error::process(format!("broken image: {error}"));
             Ok(Event::Image(ScreenImage {
                 sequence: image.sequence,
                 captured_at: image.captured_at.parse().map_err(|error| broken(&error))?,
-                jpeg: STANDARD
-                    .decode(image.jpeg)
-                    .map_err(|error| broken(&error))?,
+                format,
+                data: STANDARD.decode(data).map_err(|error| broken(&error))?,
             }))
         }
         Some("failed") => Ok(Event::Failed(Error::from_engine(&event["error"]))),

@@ -5,7 +5,7 @@
 //!
 //! - [`AudioCapture`]: microphone and speaker sound.
 //! - [`ScreenRecorder`]: a screen or camera recording written to MP4.
-//! - [`ImageStream`]: the live screen as JPEG images.
+//! - [`ImageStream`]: the live screen as PNG or JPEG images.
 
 mod audio;
 mod authorization;
@@ -28,7 +28,7 @@ pub use authorization::SpeechServer;
 pub use authorization::{AuthorizationRequest, Permit, PermitIssuer};
 pub use camera::request_camera_permission;
 pub use error::Error;
-pub use images::{ImageStream, ScreenImage, ScreenImagesConfig};
+pub use images::{ImageFormat, ImageStream, ScreenImage, ScreenImagesConfig};
 pub use kit::EngineKit;
 pub use screen::{
     PixelSize, Point, RecordingOutput, ScreenEvent, ScreenRecorder, ScreenRecordingConfig,
